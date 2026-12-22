@@ -1,4 +1,6 @@
 mod breaks;
+#[cfg(feature = "render")]
+mod contours;
 mod run;
 mod words;
 
@@ -9,7 +11,7 @@ pub use hypher::Lang;
 pub(crate) use run::{Ink, Run};
 pub(crate) use words::{Part, Position, Words};
 
-/// A font that text can be measured with.
+/// A font that text can be measured and drawn with.
 #[derive(Clone)]
 pub struct Font {
     face: harfrust::Font,

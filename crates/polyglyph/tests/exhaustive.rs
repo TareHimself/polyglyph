@@ -2,11 +2,13 @@
 
 mod blocks;
 mod common;
+mod letters;
 
 use std::collections::HashMap;
 
 use blocks::{SIZE, block_options, blocks};
-use common::{around, font, letter_boxes, options, texts};
+use common::{font, options};
+use letters::{around, letter_boxes, texts};
 use polyglyph::{Region, SizeHit, fit};
 
 const TEXTS: [&[&[&str]]; 6] = [

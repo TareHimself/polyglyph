@@ -1,6 +1,8 @@
 mod common;
+mod letters;
 
-use common::{FONT, Rect, around, font, letter_boxes, options, texts};
+use common::{FONT, font, options};
+use letters::{Rect, around, letter_boxes, texts};
 use polyglyph::{
     Distance, FitError, FitOptions, Font, FontError, HorizontalAlign, Layout, OutlineWidth, Region,
     RegionError, Resolution, SizeHit, SizeRange, Tolerance, VerticalAlign, fit,

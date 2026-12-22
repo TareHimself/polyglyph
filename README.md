@@ -2,7 +2,7 @@
 
 Fit and draw text inside any shape. A Rust library with Python bindings.
 
-Fitting works from Rust. Drawing and the Python bindings come next.
+Fitting and drawing work from Rust. The Python bindings come next.
 
 ```rust
 let region = Region::from_mask(width, height, &pixels)?; // 0 is outside, anything else is inside
@@ -13,7 +13,7 @@ let options = FitOptions {
     resolution: Resolution::default(), // 256 cells along the longest side
     line_gap: Distance::new(2.0)?,
     inset: Distance::new(3.0)?,
-    outline: OutlineWidth::percent(8.0)?, // of the font size, room for an outline you draw later
+    outline: OutlineWidth::percent(8.0)?, // of the font size, on each side of a letter
     vertical: VerticalAlign::Center,
     horizontal: HorizontalAlign::Center,
     hyphenate: Some(Lang::English),
@@ -25,9 +25,29 @@ let layout = fit(&region, "HELLO THERE", &font, &options)?;
 
 The alignment picks the place after the size is known, so it never makes the text smaller. `Center` puts the text as close as it fits to the middle of the shape's area. A line is never broken early to move the text further up or down.
 
+## Drawing
+
+Turn on the `render` feature to draw texts into two views of your image: one with the colored text, one with how much of each pixel it covers.
+
+```rust
+let mut text = vec![0; width * height * 4]; // RGBA, or 3 bytes per pixel for RGB
+let mut mask = vec![0; width * height];     // 0 = no text, 255 = fully covered
+let pool = ThreadPool::new(threads)?;       // make it once and share it
+
+let mut canvas = Canvas::new(width as u32, height as u32, Pixels::Rgba, &mut text, &mut mask, Some(&pool))?;
+let colors = Colors { text: [0, 0, 0], outline: [255, 255, 255] };
+let results = draw(&mut canvas, &[TextArea { region: &region, text: "HELLO THERE", font: &font, options, colors }]);
+```
+
+One call takes any number of shapes, in pixels of the canvas. Each text gets its own result: the layout, or the reason why it was not drawn. Where texts overlap, the later one is on top.
+
+Colors are stored at full strength, so blend once: `page * (1 - mask) + text * mask`.
+
+Pass `None` instead of a pool to do all the work on the calling thread. Polyglyph never starts threads of its own.
+
 | Crate | What it does |
 |---|---|
-| `crates/polyglyph` | Fits text in a shape |
+| `crates/polyglyph` | Fits text in a shape and draws it |
 | `crates/polyglyph-python` | Python bindings, built with maturin |
 
 ## Checks

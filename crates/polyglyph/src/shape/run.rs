@@ -1,3 +1,4 @@
+use harfrust::font::metrics::GlyphExtents;
 use harfrust::{Buffer, ClusterLevel, GlyphId, ShapeError, ShapeOptions, ShaperFont};
 
 use super::Font;
@@ -65,7 +66,6 @@ impl Run {
     pub(super) fn new(font: &Font, text: &str, outline: f32) -> Self {
         let shaped = shape_text(&font.face, text).expect("the font shaped text when it was loaded");
         let em = f32::from(font.face.units_per_em());
-        let metrics = font.face.glyph_metrics();
         let mut run = Self {
             glyphs: Vec::with_capacity(shaped.len()),
             advance: 0.0,
@@ -78,15 +78,12 @@ impl Run {
                 x: run.advance + font_units(position.x_offset) / em,
                 y: -font_units(position.y_offset) / em,
             };
-            let ink = metrics
-                .extents(GlyphId::new(info.glyph_id))
-                .filter(|extents| extents.width > 0.0 && extents.height > 0.0)
-                .map(|extents| Ink {
-                    left: glyph.x + extents.x_bearing / em,
-                    right: glyph.x + (extents.x_bearing + extents.width) / em,
-                    top: glyph.y - extents.y_bearing / em,
-                    bottom: glyph.y + (extents.height - extents.y_bearing) / em,
-                });
+            let ink = ink_extents(&font.face, info.glyph_id).map(|extents| Ink {
+                left: glyph.x + extents.x_bearing / em,
+                right: glyph.x + (extents.x_bearing + extents.width) / em,
+                top: glyph.y - extents.y_bearing / em,
+                bottom: glyph.y + (extents.height - extents.y_bearing) / em,
+            });
             run.ink = run.ink.into_iter().chain(ink).reduce(Ink::union);
             run.advance += font_units(position.x_advance) / em;
             run.glyphs.push(glyph);
@@ -98,6 +95,13 @@ impl Run {
     pub(super) fn missing(&self) -> &[char] {
         &self.missing
     }
+}
+
+/// The box around the drawn part of a glyph in font units, or `None` when nothing is drawn.
+pub(super) fn ink_extents(face: &harfrust::Font, glyph: u32) -> Option<GlyphExtents<f32>> {
+    face.glyph_metrics()
+        .extents(GlyphId::new(glyph))
+        .filter(|extents| extents.width > 0.0 && extents.height > 0.0)
 }
 
 pub(super) fn shape_text(face: &harfrust::Font, text: &str) -> Result<Buffer, ShapeError> {

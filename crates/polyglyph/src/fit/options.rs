@@ -12,7 +12,7 @@ const HIGHEST_PERCENT: f32 = 50.0;
 const FEWEST_CELLS: u16 = 64;
 const MOST_CELLS: u16 = 4096;
 
-/// Where the lines go. Each line takes as many words as it can, wherever the first one starts.
+/// Where the lines go. It never changes the font size, and no line is broken early to move the text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VerticalAlign {
     Top,
@@ -154,7 +154,7 @@ impl OutlineWidth {
         }
     }
 
-    pub(super) fn share_of_size(self) -> f32 {
+    pub(crate) fn share_of_size(self) -> f32 {
         self.percent / 100.0
     }
 }

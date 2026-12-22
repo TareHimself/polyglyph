@@ -1,8 +1,10 @@
 mod blocks;
 mod common;
+mod letters;
 
 use blocks::{block_options, blocks};
-use common::{FONT, around, font, letter_boxes, options, texts};
+use common::{FONT, font, options};
+use letters::{around, letter_boxes, texts};
 use polyglyph::{FitOptions, Font, Layout, Region, SizeHit, fit};
 
 fn lines_in(width: f32, text: &str) -> Vec<String> {
