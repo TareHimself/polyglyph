@@ -10,6 +10,9 @@ requires-python = ">=3.12"
 dependencies = ["numpy>=2"]
 dynamic = ["version"]
 
+[project.urls]
+Repository = "https://github.com/TareHimself/polyglyph"
+
 [dependency-groups]
 dev = ["mypy", "pytest"]
 
