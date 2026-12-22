@@ -1,0 +1,227 @@
+use std::error::Error;
+use std::fmt;
+
+use super::SizeHit;
+use crate::region::Distance;
+use crate::shape::Lang;
+
+const SMALLEST_SIZE: f32 = 0.000_001;
+const LARGEST_SIZE: f32 = 1_000_000_000.0;
+const LOWEST_PERCENT: f32 = 0.1;
+const HIGHEST_PERCENT: f32 = 50.0;
+const FEWEST_CELLS: u16 = 64;
+const MOST_CELLS: u16 = 4096;
+
+/// Where the lines go. Each line takes as many words as it can, wherever the first one starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VerticalAlign {
+    Top,
+    /// As close as the text fits to the height that has half the area of the region above it.
+    Center,
+    Bottom,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HorizontalAlign {
+    Start,
+    Center,
+    End,
+}
+
+/// Sizes and distances are in the units of the region: pixels for a mask.
+#[derive(Debug, Clone, Copy)]
+pub struct FitOptions {
+    pub sizes: SizeRange,
+    pub tolerance: Tolerance,
+    pub resolution: Resolution,
+    /// Extra space between lines, on top of the line height of the font. The sum is rounded up to
+    /// whole cells of the grid that `resolution` sets.
+    pub line_gap: Distance,
+    /// Free space to keep along the edge of the region.
+    pub inset: Distance,
+    /// The outline that will be drawn around the letters. It stays inside the inset, and lines move
+    /// apart by twice its width.
+    pub outline: OutlineWidth,
+    pub vertical: VerticalAlign,
+    pub horizontal: HorizontalAlign,
+    /// The language that decides where words may split. `None` never splits a word.
+    pub hyphenate: Option<Lang>,
+}
+
+/// The smallest and largest font size to try.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SizeRange {
+    smallest: f32,
+    largest: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct InvalidSizes {
+    pub smallest: f32,
+    pub largest: f32,
+}
+
+/// How much smaller each font size tried is than the one before. 2 percent by default.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Tolerance {
+    percent: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct InvalidTolerance(pub f32);
+
+/// How far an outline reaches out from each side of a letter, as a share of the font size.
+///
+/// No outline by default.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct OutlineWidth {
+    percent: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct InvalidOutlineWidth(pub f32);
+
+/// How many cells the longest side of the region is split into. 256 by default.
+///
+/// More cells follow the edge more closely and take longer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Resolution {
+    cells: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InvalidResolution(pub u16);
+
+impl SizeRange {
+    /// # Errors
+    ///
+    /// When a size is not between 0.000001 and 1,000,000,000, or `smallest` is above `largest`.
+    pub fn new(smallest: f32, largest: f32) -> Result<Self, InvalidSizes> {
+        if SMALLEST_SIZE <= smallest && smallest <= largest && largest <= LARGEST_SIZE {
+            Ok(Self { smallest, largest })
+        } else {
+            Err(InvalidSizes { smallest, largest })
+        }
+    }
+
+    pub(super) fn smallest(self) -> f32 {
+        self.smallest
+    }
+
+    /// The sizes to try, largest first.
+    pub(super) fn descending(self, tolerance: Tolerance) -> impl Iterator<Item = (f32, SizeHit)> {
+        let ratio = 1.0 - tolerance.percent / 100.0;
+        let between =
+            std::iter::successors(Some(self.largest * ratio), move |size| Some(size * ratio))
+                .take_while(move |&size| size > self.smallest)
+                .map(|size| (size, SizeHit::Between));
+        let smallest = (self.smallest < self.largest).then_some((self.smallest, SizeHit::Min));
+        [(self.largest, SizeHit::Max)]
+            .into_iter()
+            .chain(between)
+            .chain(smallest)
+    }
+}
+
+impl Tolerance {
+    /// # Errors
+    ///
+    /// When `percent` is not between 0.1 and 50.
+    pub fn percent(percent: f32) -> Result<Self, InvalidTolerance> {
+        if (LOWEST_PERCENT..=HIGHEST_PERCENT).contains(&percent) {
+            Ok(Self { percent })
+        } else {
+            Err(InvalidTolerance(percent))
+        }
+    }
+}
+
+impl Default for Tolerance {
+    fn default() -> Self {
+        Self { percent: 2.0 }
+    }
+}
+
+impl OutlineWidth {
+    /// # Errors
+    ///
+    /// When `percent` is not between 0 and 100.
+    pub fn percent(percent: f32) -> Result<Self, InvalidOutlineWidth> {
+        if (0.0..=100.0).contains(&percent) {
+            Ok(Self { percent })
+        } else {
+            Err(InvalidOutlineWidth(percent))
+        }
+    }
+
+    pub(super) fn share_of_size(self) -> f32 {
+        self.percent / 100.0
+    }
+}
+
+impl Resolution {
+    /// # Errors
+    ///
+    /// When `cells` is not between 64 and 4096.
+    pub fn new(cells: u16) -> Result<Self, InvalidResolution> {
+        if (FEWEST_CELLS..=MOST_CELLS).contains(&cells) {
+            Ok(Self { cells })
+        } else {
+            Err(InvalidResolution(cells))
+        }
+    }
+
+    pub(super) fn cells(self) -> f32 {
+        self.cells.into()
+    }
+}
+
+impl Default for Resolution {
+    fn default() -> Self {
+        Self { cells: 256 }
+    }
+}
+
+impl fmt::Display for InvalidSizes {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} to {} is not a range of font sizes from {SMALLEST_SIZE} to {LARGEST_SIZE}",
+            self.smallest, self.largest
+        )
+    }
+}
+
+impl Error for InvalidSizes {}
+
+impl fmt::Display for InvalidTolerance {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "a tolerance of {} percent is not from {LOWEST_PERCENT} to {HIGHEST_PERCENT}",
+            self.0
+        )
+    }
+}
+
+impl Error for InvalidTolerance {}
+
+impl fmt::Display for InvalidOutlineWidth {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "an outline of {} percent is not from 0 to 100", self.0)
+    }
+}
+
+impl Error for InvalidOutlineWidth {}
+
+impl fmt::Display for InvalidResolution {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "a resolution of {} cells is not from {FEWEST_CELLS} to {MOST_CELLS}",
+            self.0
+        )
+    }
+}
+
+impl Error for InvalidResolution {}

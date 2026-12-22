@@ -1,0 +1,114 @@
+mod fill;
+mod options;
+mod reach;
+mod search;
+
+use std::error::Error;
+use std::fmt;
+
+pub use options::{
+    FitOptions, HorizontalAlign, InvalidOutlineWidth, InvalidResolution, InvalidSizes,
+    InvalidTolerance, OutlineWidth, Resolution, SizeRange, Tolerance, VerticalAlign,
+};
+
+use crate::region::Region;
+use crate::shape::{Font, Words};
+use search::Search;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Layout {
+    pub size: f32,
+    pub size_hit: SizeHit,
+    pub lines: Vec<Line>,
+}
+
+/// Which end of the size range a layout reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SizeHit {
+    /// It has the largest size, so it could have been bigger.
+    Max,
+    Between,
+    /// Only the smallest size fits.
+    Min,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Line {
+    pub text: String,
+    /// The letters of the line. Spaces between words have no glyph here.
+    pub glyphs: Vec<Glyph>,
+}
+
+/// One glyph of the font, placed by its origin on the baseline. In the units of the region, with
+/// y pointing down.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Glyph {
+    pub id: u32,
+    pub x: f32,
+    pub y: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FitError {
+    EmptyText,
+    RegionTooSmall,
+    MissingGlyphs(Vec<char>),
+    TooLongAtMinSize,
+}
+
+/// Finds the largest font size at which `text` fits in `region`, and places every letter.
+///
+/// Sizes are tried from the largest down, each one `tolerance` smaller than the last, and then the
+/// smallest. Any white space separates words.
+///
+/// # Errors
+///
+/// When there is nothing to draw, the font lacks a letter, or the text does not fit at any size.
+pub fn fit(
+    region: &Region,
+    text: &str,
+    font: &Font,
+    options: &FitOptions,
+) -> Result<Layout, FitError> {
+    let outline = options.outline.share_of_size();
+    let words = Words::new(text, font, outline, options.hyphenate);
+    let missing = words.missing_glyphs();
+    if !missing.is_empty() {
+        return Err(FitError::MissingGlyphs(missing));
+    }
+    let ink = words.ink().ok_or(FitError::EmptyText)?;
+    let scale = region.cell_scale(options.resolution.cells());
+    let rows = region.free_rows(&scale, scale.to_cells(options.inset.get()));
+    if !rows.has_room_for(ink.height() * scale.to_cells(options.sizes.smallest())) {
+        return Err(FitError::RegionTooSmall);
+    }
+    let search = Search {
+        rows: &rows,
+        scale,
+        words: &words,
+        ink,
+        line_height: (font.line_height() + 2.0 * outline).max(ink.height()),
+        options,
+    };
+    search.largest_layout().ok_or(FitError::TooLongAtMinSize)
+}
+
+impl fmt::Display for FitError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::EmptyText => write!(f, "the text has nothing to draw"),
+            Self::RegionTooSmall => {
+                write!(
+                    f,
+                    "the shape has no room for one line at the smallest font size"
+                )
+            }
+            Self::MissingGlyphs(letters) => write!(f, "the font does not have {letters:?}"),
+            Self::TooLongAtMinSize => {
+                write!(f, "the text does not fit at the smallest font size")
+            }
+        }
+    }
+}
+
+impl Error for FitError {}

@@ -1,0 +1,166 @@
+use super::fill::{FilledLine, fill};
+use super::{FitOptions, Glyph, HorizontalAlign, Layout, Line, SizeHit, VerticalAlign};
+use crate::region::{
+    CellScale, FreeRows, ROUNDING, Span, cell_index, cells_covering, cells_within, coordinate,
+};
+use crate::shape::{Ink, Words};
+
+/// Everything but `options` is measured in cells or as a share of the font size.
+pub(super) struct Search<'a> {
+    pub(super) rows: &'a FreeRows,
+    pub(super) scale: CellScale,
+    pub(super) words: &'a Words<'a>,
+    pub(super) ink: Ink,
+    pub(super) line_height: f32,
+    pub(super) options: &'a FitOptions,
+}
+
+/// Where the lines go at one size: the first one starts at `top`, each next one `step` lower.
+///
+/// `step` is a whole number of cells, so a whole cell start touches the fewest rows on every line.
+#[derive(Clone, Copy)]
+struct Stack {
+    top: f32,
+    step: f32,
+    size: f32,
+}
+
+struct Attempt {
+    stack: Stack,
+    lines: Vec<FilledLine>,
+}
+
+impl Search<'_> {
+    pub(super) fn largest_layout(&self) -> Option<Layout> {
+        let tallest = (self.rows.height() + ROUNDING) / self.ink.height();
+        let FitOptions {
+            sizes, tolerance, ..
+        } = self.options;
+        sizes
+            .descending(*tolerance)
+            .map(|(size, size_hit)| (size, self.scale.to_cells(size), size_hit))
+            .skip_while(|&(_, size_in_cells, _)| size_in_cells > tallest)
+            .find_map(|(size, size_in_cells, size_hit)| {
+                let attempt = self.best_attempt(size_in_cells)?;
+                Some(self.layout(&attempt, size, size_hit))
+            })
+    }
+
+    /// The place closest to where the vertical alignment asks for. Among places that are off by the
+    /// same number of whole cells, the one with the fewest lines.
+    fn best_attempt(&self, size: f32) -> Option<Attempt> {
+        let step = coordinate(cells_covering(self.line_height * size + self.line_gap()).max(1));
+        self.tops(step, size)
+            .into_iter()
+            .filter_map(|top| self.attempt(Stack { top, step, size }))
+            .min_by_key(|attempt| {
+                let offset = self.offset_from_alignment(attempt);
+                let rounded = cell_index((offset / ROUNDING).round());
+                (cells_within(offset), attempt.lines.len(), rounded)
+            })
+    }
+
+    fn offset_from_alignment(&self, attempt: &Attempt) -> f32 {
+        let Attempt { stack, lines } = attempt;
+        let bottom = stack.top_of(lines.len() - 1) + self.ink.height() * stack.size;
+        match self.options.vertical {
+            VerticalAlign::Top => stack.top - self.rows.top(),
+            VerticalAlign::Center => (f32::midpoint(stack.top, bottom) - self.rows.middle()).abs(),
+            VerticalAlign::Bottom => self.rows.bottom() - bottom,
+        }
+    }
+
+    /// The places to try for the first line: every whole cell, and where each number of lines is
+    /// exactly in the middle or ends exactly at the bottom.
+    ///
+    /// They are the same for every alignment, so the alignment never changes the font size.
+    fn tops(&self, step: f32, size: f32) -> Vec<f32> {
+        let line = self.ink.height() * size;
+        let spare = (self.rows.height() - line).max(0.0);
+        let most_lines = cells_within(spare / step).min(self.words.most_lines() - 1) + 1;
+        let whole_cells = (0..=cells_within(spare)).map(coordinate);
+        let heights = || (0..most_lines).map(|below| coordinate(below) * step);
+        let at_bottom = heights().map(|height| (spare - height).max(0.0));
+        let middle = self.rows.middle() - self.rows.top();
+        let in_middle = heights()
+            .map(|height| middle - f32::midpoint(height, line))
+            .filter(|&start| start >= 0.0);
+        whole_cells
+            .chain(at_bottom)
+            .chain(in_middle)
+            .map(|start| self.rows.top() + start)
+            .collect()
+    }
+
+    /// In cells. A gap taller than the shape leaves room for one line, however tall it is.
+    fn line_gap(&self) -> f32 {
+        let gap = self.scale.to_cells(self.options.line_gap.get());
+        gap.min(self.rows.height())
+    }
+
+    fn attempt(&self, stack: Stack) -> Option<Attempt> {
+        let lines = fill(self.words, &self.bars(stack), stack.size)?;
+        Some(Attempt { stack, lines })
+    }
+
+    /// The free span of each line, down to the first one that has none.
+    fn bars(&self, stack: Stack) -> Vec<Span> {
+        let height = self.ink.height() * stack.size;
+        (0..self.words.most_lines())
+            .map(|line| stack.top_of(line))
+            .map_while(|top| self.rows.span_between(top, top + height))
+            .collect()
+    }
+
+    fn layout(&self, attempt: &Attempt, size: f32, size_hit: SizeHit) -> Layout {
+        let stack = attempt.stack;
+        let lines = attempt.lines.iter().enumerate().map(|(index, line)| {
+            let baseline = stack.top_of(index) - self.ink.top * stack.size;
+            self.place(line, baseline, stack.size)
+        });
+        Layout {
+            size,
+            size_hit,
+            lines: lines.collect(),
+        }
+    }
+
+    fn place(&self, line: &FilledLine, baseline: f32, size: f32) -> Line {
+        let spare = line.bar.width() - line.width() * size;
+        let shift = match self.options.horizontal {
+            HorizontalAlign::Start => 0.0,
+            HorizontalAlign::Center => spare / 2.0,
+            HorizontalAlign::End => spare,
+        };
+        let origin = line.bar.left + shift - line.left() * size;
+        let glyphs = line.parts.iter().flat_map(|placed| {
+            let run = self.words.run(placed.part);
+            let glyphs: Vec<Glyph> = run
+                .glyphs
+                .iter()
+                .map(|glyph| {
+                    let x = origin + (placed.x + glyph.x) * size;
+                    let y = baseline + glyph.y * size;
+                    let (x, y) = self.scale.point_from_cells((x, y));
+                    Glyph { id: glyph.id, x, y }
+                })
+                .collect();
+            glyphs
+        });
+        let texts: Vec<String> = line
+            .parts
+            .iter()
+            .map(|placed| self.words.text(placed.part))
+            .collect();
+        Line {
+            text: texts.join(" "),
+            glyphs: glyphs.collect(),
+        }
+    }
+}
+
+impl Stack {
+    fn top_of(self, line: usize) -> f32 {
+        self.top + coordinate(line) * self.step
+    }
+}

@@ -9,3 +9,5 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+harfrust = "0.16.2"
+hypher = "0.1.8"
