@@ -1,0 +1,56 @@
+{
+  "commands": {
+    "build": "cargo build --workspace --all-features --locked",
+    "types": "cargo check --workspace --all-targets --all-features --locked",
+    "lint": "cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+    "unused": "cargo check --workspace --all-features --locked",
+    "size": "cargo clippy --workspace --all-targets --all-features --locked -- -D clippy::too_many_lines -D clippy::cognitive_complexity",
+    "test": "cargo test --workspace --all-features --locked && uv run --locked --project crates/polyglyph-python pytest crates/polyglyph-python/tests tests",
+    "story": "uv run --locked --project crates/polyglyph-python python scripts/story.py {file} \"{name}\""
+  },
+  "folders": [
+    {
+      "path": "crates/polyglyph/src",
+      "holds": "the public API of the library",
+      "names": ["polyglyph"],
+      "mayImport": [
+        "crates/polyglyph/src/region",
+        "crates/polyglyph/src/shape",
+        "crates/polyglyph/src/fit",
+        "crates/polyglyph/src/render"
+      ]
+    },
+    {
+      "path": "crates/polyglyph/src/region",
+      "holds": "mask or polygon to usable span per row",
+      "mayImport": []
+    },
+    {
+      "path": "crates/polyglyph/src/shape",
+      "holds": "words, hyphen pieces and their widths",
+      "mayImport": []
+    },
+    {
+      "path": "crates/polyglyph/src/fit",
+      "holds": "size search and line filling",
+      "mayImport": ["crates/polyglyph/src/region", "crates/polyglyph/src/shape"]
+    },
+    {
+      "path": "crates/polyglyph/src/render",
+      "holds": "layout to masks, behind the render feature",
+      "mayImport": ["crates/polyglyph/src/fit", "crates/polyglyph/src/shape"]
+    },
+    {
+      "path": "crates/polyglyph-python/src",
+      "holds": "Python bindings, no layout logic",
+      "names": ["polyglyph_python"],
+      "mayImport": ["crates/polyglyph/src"]
+    },
+    {
+      "path": "scripts",
+      "holds": "development scripts",
+      "mayImport": []
+    }
+  ],
+  "testPaths": ["tests", "crates/polyglyph/tests", "crates/polyglyph-python/tests"]
+}

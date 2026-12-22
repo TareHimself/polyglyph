@@ -6,3 +6,11 @@ members = ["crates/polyglyph", "crates/polyglyph-python"]
 version = "0.1.0"
 edition = "2024"
 publish = false
+
+[workspace.lints.cargo]
+unused_dependencies = "deny"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+too_many_lines = "warn"
+cognitive_complexity = "warn"

@@ -11,7 +11,8 @@ crate-type = ["cdylib"]
 test = false
 doctest = false
 
+[lints]
+workspace = true
+
 [dependencies]
-numpy = "0.30.0"
-polyglyph = { path = "../polyglyph", features = ["render"] }
 pyo3 = { version = "0.30.1", features = ["abi3-py312"] }
