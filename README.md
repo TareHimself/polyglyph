@@ -2,7 +2,9 @@
 
 Fit and draw text inside any shape. A Rust library with Python bindings.
 
-Fitting and drawing work from Rust and from Python.
+![Speech bubbles and sound effects with fitted text](docs/example.png)
+
+Polyglyph finds the largest font size that fits each shape, breaks the lines and draws the text, all in one call. The bubbles and the background are not part of it.
 
 ```rust
 let region = Region::from_mask(width, height, &pixels)?; // 0 is outside, anything else is inside
@@ -41,7 +43,7 @@ let results = draw(&mut canvas, &[TextArea { region: &region, text: "HELLO THERE
 
 One call takes any number of shapes, in pixels of the canvas. Each text gets its own result: the layout, or the reason why it was not drawn. Where texts overlap, the later one is on top.
 
-Colors are stored at full strength, so blend once: `page * (1 - mask) + text * mask`.
+Colors are stored at full strength, so blend once: `page * (1 - share) + text * share`, where `share` is `mask / 255`.
 
 Pass `None` instead of a pool to do all the work on the calling thread. Polyglyph never starts threads of its own.
 
@@ -75,6 +77,16 @@ page = page * (1 - share) + text[..., :3] * share
 `results` holds a `Layout` or a `DrawError` for each text. Call `results.check()` to get the layouts, or one `TextsNotDrawn` that lists every text that was not drawn. `pg.fit` gives the layout without drawing.
 
 Other Python threads run during `fit` and `draw`. Do not touch the arrays of a canvas until `draw` returns.
+
+## Limits
+
+- Text runs from left to right only. Vertical text does not work yet, and Arabic or Hebrew words come out in the wrong order.
+- Lines break at spaces. With `hyphenate`, they also break between syllables and after hyphens inside words. Japanese, Chinese or Thai text without spaces stays on one line.
+- Line breaks in the text count as spaces.
+- Each text uses one font. If the font lacks a letter, the text is not drawn, and the error names the letter.
+- `draw` refuses a text that goes over the edge of the canvas. It does not cut it off.
+
+## Crates
 
 | Crate | What it does |
 |---|---|
