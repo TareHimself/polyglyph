@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -8,6 +9,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).parent.parent
+SETTINGS = json.loads((ROOT / ".charter/config.json").read_text(encoding="utf-8"))
 
 
 @dataclass(frozen=True)

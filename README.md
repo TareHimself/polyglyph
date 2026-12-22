@@ -83,7 +83,7 @@ Other Python threads run during `fit` and `draw`. Do not touch the arrays of a c
 
 ## Checks
 
-[flow.json](flow.json) lists every check and which folder may import which. GitHub runs the same commands on each pull request.
+[.charter/config.json](.charter/config.json) lists every check and which folder may import which. GitHub runs the same commands on each pull request.
 
 ```
 cargo build --workspace --all-features --locked

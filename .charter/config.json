@@ -52,5 +52,6 @@
       "mayImport": []
     }
   ],
+  "importsCheckedBy": { "missing": "No standard Rust lint covers imports between modules of one crate" },
   "testPaths": ["tests", "crates/polyglyph/tests", "crates/polyglyph-python/tests"]
 }

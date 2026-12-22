@@ -1,10 +1,9 @@
-import json
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from conftest import ROOT, ProjectCopy
+from conftest import SETTINGS, ProjectCopy
 
-COMMANDS = json.loads((ROOT / "flow.json").read_text(encoding="utf-8"))["commands"]
+COMMANDS = SETTINGS["commands"]
 LIBRARY = "crates/polyglyph/src/lib.rs"
 LONG_FUNCTION = "pub fn long() {\n" + '    println!("line");\n' * 60 + "}\n"
 COMPLEX_FUNCTION = (
