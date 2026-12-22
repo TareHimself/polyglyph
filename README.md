@@ -2,7 +2,7 @@
 
 Fit and draw text inside any shape. A Rust library with Python bindings.
 
-Fitting and drawing work from Rust. The Python bindings come next.
+Fitting and drawing work from Rust and from Python.
 
 ```rust
 let region = Region::from_mask(width, height, &pixels)?; // 0 is outside, anything else is inside
@@ -44,6 +44,37 @@ One call takes any number of shapes, in pixels of the canvas. Each text gets its
 Colors are stored at full strength, so blend once: `page * (1 - mask) + text * mask`.
 
 Pass `None` instead of a pool to do all the work on the calling thread. Polyglyph never starts threads of its own.
+
+## Python
+
+The package has the same names as the Rust library and draws into your NumPy arrays. It needs Python 3.12 or newer, and Rust to install it:
+
+```
+pip install ./crates/polyglyph-python
+```
+
+```python
+import numpy as np
+import polyglyph as pg
+
+text = np.zeros((height, width, 4), np.uint8)  # RGBA, or 3 channels for RGB
+mask = np.zeros((height, width), np.uint8)     # 0 = no text, 255 = fully covered
+canvas = pg.Canvas(text, mask, pool=pg.ThreadPool(4))  # leave out the pool to start no thread
+
+font = pg.Font.from_bytes(Path("font.ttf").read_bytes())
+options = pg.FitOptions(min_size=14, max_size=42, inset=4, outline=8, hyphenate="en")
+colors = pg.Colors(text=(0, 0, 0), outline=(255, 255, 255))
+region = pg.Region.from_polygon(corners)  # or from_mask(array), where 0 is outside
+
+results = pg.draw(canvas, [pg.TextArea(region, "HELLO THERE", font, options, colors)])
+
+share = mask[..., None] / 255
+page = page * (1 - share) + text[..., :3] * share
+```
+
+`results` holds a `Layout` or a `DrawError` for each text. Call `results.check()` to get the layouts, or one `TextsNotDrawn` that lists every text that was not drawn. `pg.fit` gives the layout without drawing.
+
+Other Python threads run during `fit` and `draw`. Do not touch the arrays of a canvas until `draw` returns.
 
 | Crate | What it does |
 |---|---|

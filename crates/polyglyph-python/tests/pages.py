@@ -1,0 +1,62 @@
+"""The page that `reference.rs` draws without Python, and arrays to draw on."""
+
+from pathlib import Path
+
+import numpy as np
+import polyglyph as pg
+from numpy.typing import NDArray
+
+ROOT = Path(__file__).parents[3]
+FONT = (ROOT / "crates/polyglyph/tests/fonts/ComicNeue-Regular.ttf").read_bytes()
+WIDTH, HEIGHT = 300, 200
+BLACK = pg.Colors(text=(0, 0, 0), outline=(255, 255, 255))
+SPEECH = "I never thought we would meet again"
+
+
+def views(channels: int = 3) -> tuple[NDArray[np.uint8], NDArray[np.uint8]]:
+    text = np.zeros((HEIGHT, WIDTH, channels), np.uint8)
+    return text, np.zeros((HEIGHT, WIDTH), np.uint8)
+
+
+def ellipse() -> NDArray[np.bool]:
+    y, x = np.mgrid[:HEIGHT, :WIDTH].astype(np.float32)
+    return ((x - 75) / 70) ** 2 + ((y - 100) / 90) ** 2 <= 1
+
+
+def area(text: str = SPEECH, **options: float) -> pg.TextArea:
+    sizes = {"min_size": 5.0, "max_size": 60.0} | options
+    region = pg.Region.from_mask(ellipse())
+    return pg.TextArea(region, text, pg.Font.from_bytes(FONT), pg.FitOptions(**sizes), BLACK)
+
+
+def reference_page() -> list[pg.TextArea]:
+    font = pg.Font.from_bytes(FONT)
+    detailed = pg.FitOptions(
+        min_size=6.5,
+        max_size=40,
+        tolerance=1,
+        resolution=400,
+        line_gap=1.5,
+        inset=3,
+        outline=9,
+        vertical="bottom",
+        horizontal="end",
+        hyphenate="en",
+    )
+    diamond = [(220, 5), (295, 90.5), (220, 195), (130, 90.5)]
+    return [
+        pg.TextArea(
+            pg.Region.from_mask(ellipse()),
+            SPEECH,
+            font,
+            pg.FitOptions(min_size=5, max_size=60),
+            pg.Colors((10, 20, 30), (0, 0, 0)),
+        ),
+        pg.TextArea(
+            pg.Region.from_polygon(diamond),
+            "Extraordinary misunderstandings",
+            font,
+            detailed,
+            pg.Colors((200, 30, 40), (255, 240, 120)),
+        ),
+    ]
