@@ -3,6 +3,7 @@ name = "polyglyph"
 description = "Fit and draw text inside any shape"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lints]

@@ -98,3 +98,9 @@ Run one Rust or Python test by name:
 ```
 uv run --locked --project crates/polyglyph-python python scripts/story.py crates/polyglyph-python/tests/test_import.py test_module_reports_its_version
 ```
+
+## License
+
+Use Polyglyph under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), whichever you prefer. Contributions come under both.
+
+The test font Comic Neue has its own license, the [SIL Open Font License](crates/polyglyph/tests/fonts/OFL.txt).
