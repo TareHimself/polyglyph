@@ -1,0 +1,15 @@
+[package]
+name = "polyglyph"
+description = "Fit and draw text inside any shape"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+render = ["dep:tiny-skia"]
+
+[dependencies]
+harfrust = "0.16.2"
+hypher = "0.1.8"
+skrifa = "0.50.0"
+tiny-skia = { version = "0.12.0", optional = true }
