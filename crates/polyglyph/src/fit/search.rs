@@ -5,6 +5,9 @@ use crate::region::{
 };
 use crate::shape::{Ink, Words};
 
+/// How far the middle of the text may be from the middle of the region, as a share of the font size.
+const CLOSE_TO_MIDDLE: f32 = 0.5;
+
 /// Everything but `options` is measured in cells or as a share of the font size.
 pub(super) struct Search<'a> {
     pub(super) rows: &'a FreeRows,
@@ -30,8 +33,29 @@ struct Attempt {
     lines: Vec<FilledLine>,
 }
 
+/// The best place at one size, with that size in the units of the region.
+struct Fitted {
+    attempt: Attempt,
+    size: f32,
+    size_hit: SizeHit,
+}
+
 impl Search<'_> {
-    pub(super) fn largest_layout(&self) -> Option<Layout> {
+    /// The largest size whose best place is close enough, or else the largest size that fits.
+    pub(super) fn best_layout(&self) -> Option<Layout> {
+        let mut fitting = self.fitting_sizes();
+        let largest = fitting.next()?;
+        let is_close = |fitted: &Fitted| self.is_close_enough(&fitted.attempt);
+        let best = if is_close(&largest) {
+            largest
+        } else {
+            fitting.find(is_close).unwrap_or(largest)
+        };
+        Some(self.layout(&best))
+    }
+
+    /// Every size that fits, largest first.
+    fn fitting_sizes(&self) -> impl Iterator<Item = Fitted> {
         let tallest = (self.rows.height() + ROUNDING) / self.ink.height();
         let FitOptions {
             sizes, tolerance, ..
@@ -39,15 +63,19 @@ impl Search<'_> {
         sizes
             .descending(*tolerance)
             .map(|(size, size_hit)| (size, self.scale.to_cells(size), size_hit))
-            .skip_while(|&(_, size_in_cells, _)| size_in_cells > tallest)
-            .find_map(|(size, size_in_cells, size_hit)| {
+            .skip_while(move |&(_, size_in_cells, _)| size_in_cells > tallest)
+            .filter_map(|(size, size_in_cells, size_hit)| {
                 let attempt = self.best_attempt(size_in_cells)?;
-                Some(self.layout(&attempt, size, size_hit))
+                Some(Fitted {
+                    attempt,
+                    size,
+                    size_hit,
+                })
             })
     }
 
     /// The place closest to where the vertical alignment asks for. Among places that are off by the
-    /// same number of whole cells, the one with the fewest lines.
+    /// same number of whole cells, one that is close enough, and then the one with the fewest lines.
     fn best_attempt(&self, size: f32) -> Option<Attempt> {
         let step = coordinate(cells_covering(self.line_height * size + self.line_gap()).max(1));
         self.tops(step, size)
@@ -56,8 +84,23 @@ impl Search<'_> {
             .min_by_key(|attempt| {
                 let offset = self.offset_from_alignment(attempt);
                 let rounded = cell_index((offset / ROUNDING).round());
-                (cells_within(offset), attempt.lines.len(), rounded)
+                let is_too_far = !self.is_close_enough(attempt);
+                (
+                    cells_within(offset),
+                    is_too_far,
+                    attempt.lines.len(),
+                    rounded,
+                )
             })
+    }
+
+    fn is_close_enough(&self, attempt: &Attempt) -> bool {
+        match self.options.vertical {
+            VerticalAlign::Center => {
+                self.offset_from_alignment(attempt) <= CLOSE_TO_MIDDLE * attempt.stack.size
+            }
+            VerticalAlign::Top | VerticalAlign::Bottom => true,
+        }
     }
 
     fn offset_from_alignment(&self, attempt: &Attempt) -> f32 {
@@ -72,8 +115,6 @@ impl Search<'_> {
 
     /// The places to try for the first line: every whole cell, and where each number of lines is
     /// exactly in the middle or ends exactly at the bottom.
-    ///
-    /// They are the same for every alignment, so the alignment never changes the font size.
     fn tops(&self, step: f32, size: f32) -> Vec<f32> {
         let line = self.ink.height() * size;
         let spare = (self.rows.height() - line).max(0.0);
@@ -112,15 +153,20 @@ impl Search<'_> {
             .collect()
     }
 
-    fn layout(&self, attempt: &Attempt, size: f32, size_hit: SizeHit) -> Layout {
+    fn layout(&self, fitted: &Fitted) -> Layout {
+        let Fitted {
+            attempt,
+            size,
+            size_hit,
+        } = fitted;
         let stack = attempt.stack;
         let lines = attempt.lines.iter().enumerate().map(|(index, line)| {
             let baseline = stack.top_of(index) - self.ink.top * stack.size;
             self.place(line, baseline, stack.size)
         });
         Layout {
-            size,
-            size_hit,
+            size: *size,
+            size_hit: *size_hit,
             lines: lines.collect(),
         }
     }

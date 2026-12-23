@@ -18,7 +18,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let folder = Path::new(&folder);
     let font = include_bytes!("../../polyglyph/tests/fonts/ComicNeue-Regular.ttf");
     let font = Font::from_bytes(font.as_slice(), 0)?;
-    let (ellipse, diamond) = (ellipse()?, diamond()?);
+    let (ellipse, diamond, hourglass) = (ellipse()?, diamond()?, hourglass()?);
     let areas = [
         TextArea {
             region: &ellipse,
@@ -38,6 +38,16 @@ fn main() -> Result<(), Box<dyn Error>> {
             colors: Colors {
                 text: [200, 30, 40],
                 outline: [255, 240, 120],
+            },
+        },
+        TextArea {
+            region: &hourglass,
+            text: "HELLO THERE",
+            font: &font,
+            options: plain_options()?,
+            colors: Colors {
+                text: [40, 90, 160],
+                outline: [0, 0, 0],
             },
         },
     ];
@@ -68,6 +78,18 @@ fn ellipse() -> Result<Region, Box<dyn Error>> {
 
 fn diamond() -> Result<Region, Box<dyn Error>> {
     let corners = [(220.0, 5.0), (295.0, 90.5), (220.0, 195.0), (130.0, 90.5)];
+    Ok(Region::from_polygon(&corners)?)
+}
+
+fn hourglass() -> Result<Region, Box<dyn Error>> {
+    let corners = [
+        (20.0, 10.0),
+        (180.0, 10.0),
+        (110.0, 100.0),
+        (180.0, 190.0),
+        (20.0, 190.0),
+        (90.0, 100.0),
+    ];
     Ok(Region::from_polygon(&corners)?)
 }
 

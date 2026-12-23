@@ -63,6 +63,23 @@ const SHAPES: [Shape; 7] = [
     },
 ];
 
+const WIDER_AT_THE_TOP: Shape = Shape {
+    name: "wider at the top",
+    contains: |x, y| (20.0..145.0).contains(&y) && (x - 100.0).abs() < 35.5 - (y - 20.0) / 40.0,
+};
+
+const HOURGLASS: Shape = Shape {
+    name: "hourglass",
+    contains: |x, y| {
+        (10.0..190.0).contains(&y) && (x - 100.0).abs() < 15.0 + (y - 100.0).abs() * 0.8
+    },
+};
+
+const TRIANGLE: Shape = Shape {
+    name: "triangle",
+    contains: |x, y| (x - 100.0).abs() < (200.0 - y) / 2.0,
+};
+
 fn mask(contains: impl Fn(f32, f32) -> bool) -> Vec<u8> {
     (0..SIDE)
         .flat_map(|y| (0..SIDE).map(move |x| (f32::from(x) + 0.5, f32::from(y) + 0.5)))
@@ -76,6 +93,49 @@ fn region(pixels: &[u8]) -> Region {
 
 fn rectangle(width: f32, height: f32) -> Region {
     Region::from_polygon(&[(0.0, 0.0), (width, 0.0), (width, height), (0.0, height)]).unwrap()
+}
+
+fn aligned(vertical: VerticalAlign, options: FitOptions) -> FitOptions {
+    FitOptions {
+        vertical,
+        ..options
+    }
+}
+
+fn middle_of_area(pixels: &[u8]) -> f32 {
+    let inside = pixels.iter().enumerate().filter(|(_, inside)| **inside > 0);
+    let rows: Vec<usize> = inside.map(|(index, _)| index / usize::from(SIDE)).collect();
+    f32::from(u8::try_from(rows[rows.len() / 2]).unwrap()) + 0.5
+}
+
+/// From the middle of the block of lines to the middle of the area of the shape.
+fn distance_from_middle(pixels: &[u8], layout: &Layout) -> f32 {
+    let glyphs = layout.lines.iter().flat_map(|line| &line.glyphs);
+    let from_baseline = glyphs
+        .zip(letter_boxes(layout))
+        .map(|(glyph, letter)| Rect {
+            top: letter.top - glyph.y,
+            bottom: letter.bottom - glyph.y,
+            ..letter
+        });
+    let ink = around(&from_baseline.collect::<Vec<_>>());
+    let baseline = |line: &polyglyph::Line| line.glyphs[0].y;
+    let first = baseline(layout.lines.first().unwrap());
+    let last = baseline(layout.lines.last().unwrap());
+    (f32::midpoint(first + ink.top, last + ink.bottom) - middle_of_area(pixels)).abs()
+}
+
+/// The middle of the shape is only known to the pixel.
+const PIXEL: f32 = 1.0;
+
+fn assert_close_to_middle(shape: &Shape, layout: &Layout) {
+    let distance = distance_from_middle(&mask(shape.contains), layout);
+    assert!(
+        distance <= layout.size / 2.0 + PIXEL,
+        "{}: {distance} at size {}",
+        shape.name,
+        layout.size
+    );
 }
 
 fn distance_to_pixel(letter: Rect, x: u8, y: u8) -> f32 {
@@ -144,27 +204,47 @@ fn roomy_options(inset: f32, outline: f32, cells: u16) -> FitOptions {
 #[test]
 fn letters_stay_inside_every_shape_and_keep_the_inset() {
     for shape in &SHAPES {
-        let pixels = mask(shape.contains);
-        for (inset, outline, cells) in [
-            (0.0, 0.0, 256),
-            (3.5, 0.0, 256),
-            (0.0, 10.0, 256),
-            (3.0, 8.0, 100),
-            (8.0, 0.0, 512),
-        ] {
-            let options = roomy_options(inset, outline, cells);
-            let layout = fit(&region(&pixels), SPEECH, &font(), &options).unwrap();
-            let letters = with_outline(&letter_boxes(&layout), layout.size * outline / 100.0);
-            let drawn = around(&letters);
-            let nearest_side = drawn.left.min(drawn.top);
-            let farthest_side = drawn.right.max(drawn.bottom);
-            assert!(
-                nearest_side >= inset - 0.01 && farthest_side <= f32::from(SIDE) - inset + 0.01
-            );
-            assert_clear_of_outside(shape.name, &pixels, &letters, inset);
-        }
+        assert_letters_keep_the_inset(shape, SPEECH);
     }
     letters_stay_inside_polygons();
+}
+
+#[test]
+fn text_made_smaller_for_the_middle_stays_inside_and_keeps_the_inset() {
+    let [.., in_separate_parts, _] = SHAPES;
+    for (shape, text) in [
+        (WIDER_AT_THE_TOP, "What?!"),
+        (HOURGLASS, "HELLO THERE"),
+        (in_separate_parts, SPEECH),
+    ] {
+        let size = |vertical| {
+            let options = aligned(vertical, options(5.0, 40.0));
+            let layout = fit(&region(&mask(shape.contains)), text, &font(), &options);
+            layout.unwrap().size
+        };
+        assert!(size(VerticalAlign::Center) < size(VerticalAlign::Top));
+        assert_letters_keep_the_inset(&shape, text);
+    }
+}
+
+fn assert_letters_keep_the_inset(shape: &Shape, text: &str) {
+    let pixels = mask(shape.contains);
+    for (inset, outline, cells) in [
+        (0.0, 0.0, 256),
+        (3.5, 0.0, 256),
+        (0.0, 10.0, 256),
+        (3.0, 8.0, 100),
+        (8.0, 0.0, 512),
+    ] {
+        let options = roomy_options(inset, outline, cells);
+        let layout = fit(&region(&pixels), text, &font(), &options).unwrap();
+        let letters = with_outline(&letter_boxes(&layout), layout.size * outline / 100.0);
+        let drawn = around(&letters);
+        let nearest_side = drawn.left.min(drawn.top);
+        let farthest_side = drawn.right.max(drawn.bottom);
+        assert!(nearest_side >= inset - 0.01 && farthest_side <= f32::from(SIDE) - inset + 0.01);
+        assert_clear_of_outside(shape.name, &pixels, &letters, inset);
+    }
 }
 
 const SLANTED: [(f32, f32); 4] = [(60.0, -40.0), (200.0, -40.0), (140.0, 110.0), (0.0, 110.0)];
@@ -253,12 +333,71 @@ fn a_tail_does_not_pull_the_text_out_of_the_middle() {
 }
 
 #[test]
-fn text_leaves_the_middle_when_a_larger_size_fits_elsewhere() {
-    let triangle = Region::from_polygon(&[(0.0, 0.0), (200.0, 0.0), (100.0, 200.0)]).unwrap();
-    let layout = fit(&triangle, "WIDE", &font(), &options(5.0, 100.0)).unwrap();
+fn short_text_is_close_to_the_middle_of_a_bubble_wider_at_the_top() {
+    let region = region(&mask(WIDER_AT_THE_TOP.contains));
+    let options = options(5.0, 30.0);
+    let layout = fit(&region, "What?!", &font(), &options).unwrap();
+    assert_close_to_middle(&WIDER_AT_THE_TOP, &layout);
+
+    let at_top = aligned(VerticalAlign::Top, options);
+    let largest = fit(&region, "What?!", &font(), &at_top).unwrap();
+    assert!(layout.size < largest.size && layout.size > largest.size * 0.9);
+}
+
+#[test]
+fn text_gets_smaller_to_be_close_to_a_narrow_middle() {
+    for (shape, text) in [(HOURGLASS, "HELLO THERE"), (TRIANGLE, "WIDE")] {
+        let region = region(&mask(shape.contains));
+        let options = options(5.0, 100.0);
+        let layout = fit(&region, text, &font(), &options).unwrap();
+        assert_close_to_middle(&shape, &layout);
+
+        let at_top = aligned(VerticalAlign::Top, options);
+        let largest = fit(&region, text, &font(), &at_top).unwrap();
+        assert!(layout.size < largest.size, "{}", shape.name);
+    }
+}
+
+#[test]
+fn center_gives_the_largest_size_that_fits_close_to_the_middle() {
+    let mut smaller_than_anywhere = 0;
+    for shape in SHAPES
+        .iter()
+        .chain([&WIDER_AT_THE_TOP, &HOURGLASS, &TRIANGLE])
+    {
+        let pixels = mask(shape.contains);
+        let fit_at = |size| fit(&region(&pixels), SPEECH, &font(), &options(size, size));
+        let best = fit(&region(&pixels), SPEECH, &font(), &options(5.0, 40.0)).unwrap();
+        assert_close_to_middle(shape, &best);
+        assert_eq!(fit_at(best.size).unwrap().lines, best.lines);
+
+        let tried = std::iter::successors(Some(40.0), |size| Some(size * 0.98));
+        let larger = tried.take_while(|&size| size > best.size + 0.001);
+        for layout in larger.filter_map(|size| fit_at(size).ok()) {
+            let distance = distance_from_middle(&pixels, &layout);
+            assert!(distance > layout.size / 2.0 - PIXEL, "{}", shape.name);
+            smaller_than_anywhere += 1;
+        }
+    }
+    assert!(smaller_than_anywhere > 0);
+    text_leaves_the_middle_only_as_far_as_it_needs_to();
+}
+
+#[test]
+fn text_that_fits_only_far_from_the_middle_is_still_drawn() {
+    let thin_neck = mask(|x, y| !(60.0..140.0).contains(&y) || (98.0..102.0).contains(&x));
+    let region = region(&thin_neck);
+    let options = options(10.0, 40.0);
+    let layout = fit(&region, "HELLO", &font(), &options).unwrap();
+
+    let at_top = aligned(VerticalAlign::Top, options);
+    let largest = fit(&region, "HELLO", &font(), &at_top).unwrap();
+    assert!((layout.size - largest.size).abs() < 0.001);
     let drawn = around(&letter_boxes(&layout));
-    let width_in_the_middle = 100.0;
-    assert!(drawn.right - drawn.left > width_in_the_middle, "{drawn:?}");
+    assert!(
+        close(drawn.bottom, 60.0) || close(drawn.top, 140.0),
+        "{drawn:?}"
+    );
 }
 
 #[test]
@@ -298,20 +437,26 @@ fn one_line_wins_when_two_are_less_than_a_cell_closer_to_the_middle() {
     assert_eq!(texts(&layout), ["HE YOU"]);
 }
 
+/// The size and the first baseline that `Top` and `Bottom` gave before `Center` could change the size.
+const AT_TOP_AND_BOTTOM: [(f32, f32, f32); 7] = [
+    (19.723, 53.57, 56.06),
+    (20.955, 48.87, 49.61),
+    (16.78, 51.54, 68.99),
+    (24.631, 26.95, 30.39),
+    (28.373, 24.52, 37.14),
+    (14.567, 140.04, 149.51),
+    (16.115, 16.83, 16.83),
+];
+
 #[test]
-fn alignment_does_not_change_the_size() {
-    for shape in &SHAPES {
-        let region = region(&mask(shape.contains));
-        let size = |vertical| {
-            let options = FitOptions {
-                vertical,
-                ..options(5.0, 40.0)
-            };
-            fit(&region, SPEECH, &font(), &options).unwrap().size
-        };
-        let center = size(VerticalAlign::Center);
-        for vertical in [VerticalAlign::Top, VerticalAlign::Bottom] {
-            assert!((size(vertical) - center).abs() < 0.001, "{}", shape.name);
+fn top_and_bottom_keep_their_size_and_place() {
+    for (shape, (size, top, bottom)) in SHAPES.iter().zip(AT_TOP_AND_BOTTOM) {
+        for (vertical, baseline) in [(VerticalAlign::Top, top), (VerticalAlign::Bottom, bottom)] {
+            let options = aligned(vertical, options(5.0, 40.0));
+            let layout = fit(&region(&mask(shape.contains)), SPEECH, &font(), &options).unwrap();
+            assert!((layout.size - size).abs() < 0.001, "{}", shape.name);
+            let first = layout.lines[0].glyphs[0].y;
+            assert!((first - baseline).abs() < 0.01, "{}: {first}", shape.name);
         }
     }
 }
@@ -324,6 +469,7 @@ fn no_larger_size_tried_fits() {
         let fit_between = |smallest, largest| {
             let options = FitOptions {
                 tolerance: Tolerance::percent(percent).unwrap(),
+                vertical: VerticalAlign::Top,
                 ..options(smallest, largest)
             };
             fit(&region, SPEECH, &font(), &options).unwrap()

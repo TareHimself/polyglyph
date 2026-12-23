@@ -198,7 +198,11 @@ class TextsNotDrawn(ValueError):
         """The position of the text in the call, and why it was not drawn."""
 
 def fit(region: Region, text: str, font: Font, options: FitOptions) -> Layout:
-    """Finds the largest font size at which `text` fits in `region`, and places every letter."""
+    """Finds the largest font size at which `text` fits in `region`, and places every letter.
+
+    With `vertical="center"`, it is the largest size that fits close to the middle. If no size does,
+    it is the largest that fits anywhere.
+    """
 
 def draw(canvas: Canvas, areas: Iterable[TextArea]) -> DrawResults:
     """Fits every text in its region and draws it on the canvas.

@@ -4,7 +4,7 @@ Fit and draw text inside any shape. A Rust library with Python bindings.
 
 ![Speech bubbles and sound effects with fitted text](docs/example.png)
 
-Polyglyph finds the largest font size that fits each shape, breaks the lines and draws the text, all in one call. The bubbles and the background are not part of it.
+Polyglyph finds the largest font size that fits around the middle of each shape, breaks the lines and draws the text, all in one call. The bubbles and the background are not part of it.
 
 ```rust
 let region = Region::from_mask(width, height, &pixels)?; // 0 is outside, anything else is inside
@@ -23,9 +23,9 @@ let options = FitOptions {
 let layout = fit(&region, "HELLO THERE", &font, &options)?;
 ```
 
-`layout` holds the largest font size that fits, the position of every letter, and whether the size reached the end of its range. Sizes, gaps and positions use the units of the shape, which are pixels for a mask. Text that cannot fit gives an error with the reason.
+`layout` holds the font size, the position of every letter, and whether the size reached the end of its range. Sizes, gaps and positions use the units of the shape, which are pixels for a mask. Text that cannot fit gives an error with the reason.
 
-The alignment picks the place after the size is known, so it never makes the text smaller. `Center` puts the text as close as it fits to the middle of the shape's area. A line is never broken early to move the text further up or down.
+`Top` and `Bottom` use the largest size that fits anywhere in the shape. `Center` uses the largest size that fits close to the middle of the shape's area, so the text can be smaller. Close means that the middle of the text is at most half the font size away. If no size fits that close, `Center` uses the largest size that fits anywhere. A line is never broken early to move the text further up or down.
 
 ## Drawing
 

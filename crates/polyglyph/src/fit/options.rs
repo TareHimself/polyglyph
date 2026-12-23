@@ -12,11 +12,12 @@ const HIGHEST_PERCENT: f32 = 50.0;
 const FEWEST_CELLS: u16 = 64;
 const MOST_CELLS: u16 = 4096;
 
-/// Where the lines go. It never changes the font size, and no line is broken early to move the text.
+/// Where the lines go. No line is broken early to move the text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VerticalAlign {
     Top,
-    /// As close as the text fits to the height that has half the area of the region above it.
+    /// Around the height that has half the area of the region above it. A size is only used when the
+    /// middle of the text is at most half the font size away from there, unless no size fits so close.
     Center,
     Bottom,
 }

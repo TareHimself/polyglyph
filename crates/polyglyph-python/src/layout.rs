@@ -31,6 +31,9 @@ pub struct Glyph {
 }
 
 /// Finds the largest font size at which `text` fits in `region`, and places every letter.
+///
+/// With `vertical="center"`, it is the largest size that fits close to the middle. If no size does, it
+/// is the largest that fits anywhere.
 #[pyfunction]
 pub fn fit(
     py: Python<'_>,
