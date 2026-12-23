@@ -3,6 +3,7 @@
 mod common;
 mod curves;
 mod letters;
+mod tables;
 
 use std::num::NonZeroUsize;
 
@@ -10,9 +11,10 @@ use common::{FONT, font, options};
 use curves::Curves;
 use letters::{around, letter_boxes, texts};
 use polyglyph::{
-    Canvas, CanvasError, Colors, DrawError, FitError, FitOptions, Font, HorizontalAlign, Layout,
-    OutlineWidth, Pixels, Region, TextArea, ThreadPool, VerticalAlign, draw,
+    Canvas, CanvasError, Colors, DrawError, FitError, FitOptions, Font, FontPack, HorizontalAlign,
+    Layout, OutlineWidth, Pixels, Region, TextArea, ThreadPool, VerticalAlign, draw,
 };
+use tables::{curves_of, glyph_id};
 
 const WIDTH: u16 = 240;
 const HEIGHT: u16 = 120;
@@ -108,7 +110,7 @@ fn outlined(percent: f32) -> FitOptions {
 fn area<'a>(
     region: &'a Region,
     text: &'a str,
-    font: &'a Font,
+    font: &'a FontPack,
     options: FitOptions,
 ) -> TextArea<'a> {
     TextArea {
@@ -344,7 +346,7 @@ fn threads_and_separate_calls_give_the_same_pixels() {
         let boxes = results
             .iter()
             .flatten()
-            .map(|layout| around(&letter_boxes(layout)));
+            .map(|layout| around(&letter_boxes(layout, &[FONT])));
         let [first, second, ..] = boxes.collect::<Vec<_>>()[..] else {
             panic!("every text fits")
         };
@@ -368,26 +370,12 @@ fn threads_and_separate_calls_give_the_same_pixels() {
 }
 
 /// Makes the curves of one letter unreadable. Its size in the font stays.
-fn font_with_broken(letter: char) -> (Font, u32) {
+fn font_with_broken(letter: char) -> (FontPack, u32) {
     let mut bytes = FONT.to_vec();
-    let short = |at: usize| u16::from_be_bytes([FONT[at], FONT[at + 1]]);
-    let long = |at: usize| (usize::from(short(at)) << 16) + usize::from(short(at + 2));
-    let table = |tag: &[u8]| {
-        let records = (0..usize::from(short(4))).map(|record| 12 + 16 * record);
-        let mut named = records.filter(|&at| &FONT[at..at + 4] == tag);
-        long(named.next().unwrap() + 8)
-    };
-    let face = harfrust::Font::new(FONT, 0).unwrap();
-    let id = face.charmap().map_unicode(letter).unwrap().to_u32();
-    let index = usize::try_from(id).unwrap();
-    let offset = if short(table(b"head") + 50) == 0 {
-        2 * usize::from(short(table(b"loca") + 2 * index))
-    } else {
-        long(table(b"loca") + 4 * index)
-    };
-    let first_contour_end = table(b"glyf") + offset + 10;
+    let first_contour_end = curves_of(FONT, letter) + 10;
     bytes[first_contour_end..first_contour_end + 2].fill(0xFF);
-    (Font::from_bytes(bytes, 0).unwrap(), id)
+    let font = Font::from_bytes(bytes, 0).unwrap();
+    (font.into(), glyph_id(FONT, letter))
 }
 
 #[test]
@@ -424,7 +412,7 @@ fn a_text_that_cannot_be_drawn_says_why_and_the_others_are_drawn() {
     let mut reasons = vec![
         layouts[0].clone(),
         Err(DrawError::Fit(FitError::TooLongAtMinSize)),
-        Err(DrawError::UnreadableGlyph(glyph)),
+        Err(DrawError::UnreadableGlyph { font: 0, id: glyph }),
     ];
     reasons.extend([const { Err(DrawError::OutsideCanvas) }; 5]);
     reasons.push(layouts[1].clone());

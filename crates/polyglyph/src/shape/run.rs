@@ -1,7 +1,8 @@
 use harfrust::font::metrics::GlyphExtents;
 use harfrust::{Buffer, ClusterLevel, GlyphId, ShapeError, ShapeOptions, ShaperFont};
 
-use super::Font;
+use super::FontPack;
+use super::pack::Stretch;
 
 const MISSING_GLYPH: u32 = 0;
 
@@ -16,6 +17,7 @@ pub(crate) struct Run {
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct PlacedGlyph {
+    pub(crate) font: usize,
     pub(crate) id: u32,
     pub(crate) x: f32,
     pub(crate) y: f32,
@@ -63,33 +65,42 @@ impl Ink {
 }
 
 impl Run {
-    pub(super) fn new(font: &Font, text: &str, outline: f32) -> Self {
-        let shaped = shape_text(&font.face, text).expect("the font shaped text when it was loaded");
-        let em = f32::from(font.face.units_per_em());
+    pub(super) fn new(fonts: &FontPack, text: &str, stretches: &[Stretch], outline: f32) -> Self {
         let mut run = Self {
-            glyphs: Vec::with_capacity(shaped.len()),
+            glyphs: Vec::with_capacity(text.len()),
             advance: 0.0,
             ink: None,
-            missing: missing_chars(&shaped, text),
+            missing: Vec::new(),
         };
+        for stretch in stretches {
+            run.add(fonts, stretch.font, &text[stretch.range.clone()]);
+        }
+        run.ink = run.ink.map(|ink| ink.grown(outline));
+        run
+    }
+
+    fn add(&mut self, fonts: &FontPack, font: usize, text: &str) {
+        let face = &fonts.font(font).face;
+        let shaped = shape_text(face, text).expect("the font shaped text when it was loaded");
+        let em = f32::from(face.units_per_em());
+        self.missing.extend(missing_chars(&shaped, text));
         for (info, position) in shaped.glyph_infos().iter().zip(shaped.glyph_positions()) {
             let glyph = PlacedGlyph {
+                font,
                 id: info.glyph_id,
-                x: run.advance + font_units(position.x_offset) / em,
+                x: self.advance + font_units(position.x_offset) / em,
                 y: -font_units(position.y_offset) / em,
             };
-            let ink = ink_extents(&font.face, info.glyph_id).map(|extents| Ink {
+            let ink = ink_extents(face, info.glyph_id).map(|extents| Ink {
                 left: glyph.x + extents.x_bearing / em,
                 right: glyph.x + (extents.x_bearing + extents.width) / em,
                 top: glyph.y - extents.y_bearing / em,
                 bottom: glyph.y + (extents.height - extents.y_bearing) / em,
             });
-            run.ink = run.ink.into_iter().chain(ink).reduce(Ink::union);
-            run.advance += font_units(position.x_advance) / em;
-            run.glyphs.push(glyph);
+            self.ink = self.ink.into_iter().chain(ink).reduce(Ink::union);
+            self.advance += font_units(position.x_advance) / em;
+            self.glyphs.push(glyph);
         }
-        run.ink = run.ink.map(|ink| ink.grown(outline));
-        run
     }
 
     pub(super) fn missing(&self) -> &[char] {
@@ -113,7 +124,7 @@ pub(super) fn shape_text(face: &harfrust::Font, text: &str) -> Result<Buffer, Sh
     Ok(buffer)
 }
 
-fn missing_chars(shaped: &Buffer, text: &str) -> Vec<char> {
+pub(super) fn missing_chars(shaped: &Buffer, text: &str) -> Vec<char> {
     text.char_indices()
         .filter(|&(at, _)| {
             shaped

@@ -35,7 +35,7 @@ pub struct FitOptions {
     pub sizes: SizeRange,
     pub tolerance: Tolerance,
     pub resolution: Resolution,
-    /// Extra space between lines, on top of the line height of the font. The sum is rounded up to
+    /// Extra space between lines, on top of the line height of the tallest font in the text. The sum is rounded up to
     /// whole cells of the grid that `resolution` sets.
     pub line_gap: Distance,
     /// Free space to keep along the edge of the region.

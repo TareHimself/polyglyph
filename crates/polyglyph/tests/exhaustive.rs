@@ -7,7 +7,7 @@ mod letters;
 use std::collections::HashMap;
 
 use blocks::{SIZE, block_options, blocks};
-use common::{font, options};
+use common::{FONT, font, options};
 use letters::{around, letter_boxes, texts};
 use polyglyph::{FitOptions, Region, SizeHit, VerticalAlign, fit};
 
@@ -50,7 +50,7 @@ impl Exhaustive<'_> {
             let corners = [(0.0, 0.0), (900.0, 0.0), (900.0, 40.0), (0.0, 40.0)];
             let region = Region::from_polygon(&corners).unwrap();
             let layout = fit(&region, text, &font(), &options(SIZE, SIZE)).unwrap();
-            let drawn = around(&letter_boxes(&layout));
+            let drawn = around(&letter_boxes(&layout, &[FONT]));
             drawn.right - drawn.left
         })
     }

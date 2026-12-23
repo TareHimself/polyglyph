@@ -1,7 +1,5 @@
 use polyglyph::Layout;
 
-use crate::common::FONT;
-
 pub fn texts(layout: &Layout) -> Vec<&str> {
     layout.lines.iter().map(|line| line.text.as_str()).collect()
 }
@@ -14,13 +12,17 @@ pub struct Rect {
     pub bottom: f32,
 }
 
-/// Reads the drawn box of every letter from the font itself, not from Polyglyph.
-pub fn letter_boxes(layout: &Layout) -> Vec<Rect> {
-    let face = harfrust::Font::new(FONT, 0).unwrap();
-    let scale = layout.size / f32::from(face.units_per_em());
+/// Reads the drawn box of every letter from the fonts themselves, not from Polyglyph.
+pub fn letter_boxes(layout: &Layout, fonts: &[&'static [u8]]) -> Vec<Rect> {
+    let faces: Vec<_> = fonts
+        .iter()
+        .map(|&bytes| harfrust::Font::new(bytes, 0).unwrap())
+        .collect();
     let glyphs = layout.lines.iter().flat_map(|line| &line.glyphs);
     glyphs
         .map(|glyph| {
+            let face = &faces[glyph.font];
+            let scale = layout.size / f32::from(face.units_per_em());
             let ink = face
                 .glyph_metrics()
                 .extents(harfrust::GlyphId::new(glyph.id))

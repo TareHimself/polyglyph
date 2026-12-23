@@ -12,6 +12,7 @@ __all__ = [
     "FitError",
     "FitOptions",
     "Font",
+    "FontPack",
     "Glyph",
     "Layout",
     "Line",
@@ -52,6 +53,16 @@ class Font:
         """`index` picks a font inside a collection file."""
 
 @final
+class FontPack:
+    """A main font, and fallback fonts for the letters that it cannot show."""
+
+    def __new__(cls, main: Font, fallbacks: Iterable[Font]) -> FontPack:
+        """The fallbacks are tried in order. A word stays in one font when any has all its letters.
+
+        A letter that a font has only as an empty glyph comes from the next font that shows it.
+        """
+
+@final
 class FitOptions:
     """How a text has to fit. Sizes and distances are in pixels, `outline` and `tolerance` in percent."""
 
@@ -73,6 +84,10 @@ class FitOptions:
 @final
 class Glyph:
     """Placed by its origin on the baseline, with y pointing down."""
+
+    @property
+    def font(self) -> int:
+        """0 is the main font, 1 the first fallback, and so on."""
 
     @property
     def id(self) -> int: ...
@@ -115,14 +130,14 @@ class TextArea:
     """A text and the shape it has to stay inside, in pixels of the canvas."""
 
     def __new__(
-        cls, region: Region, text: str, font: Font, options: FitOptions, colors: Colors
+        cls, region: Region, text: str, font: Font | FontPack, options: FitOptions, colors: Colors
     ) -> TextArea: ...
     @property
     def region(self) -> Region: ...
     @property
     def text(self) -> str: ...
     @property
-    def font(self) -> Font: ...
+    def font(self) -> Font | FontPack: ...
     @property
     def options(self) -> FitOptions: ...
     @property
@@ -197,7 +212,7 @@ class TextsNotDrawn(ValueError):
     def failed(self) -> dict[int, DrawError]:
         """The position of the text in the call, and why it was not drawn."""
 
-def fit(region: Region, text: str, font: Font, options: FitOptions) -> Layout:
+def fit(region: Region, text: str, font: Font | FontPack, options: FitOptions) -> Layout:
     """Finds the largest font size at which `text` fits in `region`, and places every letter.
 
     With `vertical="center"`, it is the largest size that fits close to the middle. If no size does,

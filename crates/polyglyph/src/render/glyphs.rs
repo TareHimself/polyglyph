@@ -3,12 +3,12 @@ use tiny_skia::{Path, PathBuilder};
 
 use super::DrawError;
 use crate::fit::{Glyph, Layout};
-use crate::shape::Font;
+use crate::shape::{Font, FontPack};
 
 /// Places the glyphs of a layout in pixels from `origin`.
 pub(super) struct Placement<'a> {
     pub(super) layout: &'a Layout,
-    pub(super) font: &'a Font,
+    pub(super) font: &'a FontPack,
     pub(super) origin: (f32, f32),
 }
 
@@ -22,16 +22,20 @@ impl Placement<'_> {
 
     /// `None` for a glyph that draws nothing.
     fn letter(&self, glyph: &Glyph) -> Result<Option<Path>, DrawError> {
-        let contours = self.font.contours(glyph.id);
-        let letter = contours.and_then(|contours| self.path(glyph, &contours));
-        if letter.is_none() && self.font.has_ink(glyph.id) {
-            return Err(DrawError::UnreadableGlyph(glyph.id));
+        let font = self.font.font(glyph.font);
+        let contours = font.contours(glyph.id);
+        let letter = contours.and_then(|contours| self.path(glyph, font, &contours));
+        if letter.is_none() && font.has_ink(glyph.id) {
+            return Err(DrawError::UnreadableGlyph {
+                font: glyph.font,
+                id: glyph.id,
+            });
         }
         Ok(letter)
     }
 
-    fn path(&self, glyph: &Glyph, contours: &[PathElement]) -> Option<Path> {
-        let scale = self.layout.size / self.font.units_per_em();
+    fn path(&self, glyph: &Glyph, font: &Font, contours: &[PathElement]) -> Option<Path> {
+        let scale = self.layout.size / font.units_per_em();
         let (left, baseline) = (glyph.x - self.origin.0, glyph.y - self.origin.1);
         let x = |units: f32| left + units * scale;
         let y = |units: f32| baseline - units * scale;

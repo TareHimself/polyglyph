@@ -112,7 +112,7 @@ fn middle_of_area(pixels: &[u8]) -> f32 {
 fn distance_from_middle(pixels: &[u8], layout: &Layout) -> f32 {
     let glyphs = layout.lines.iter().flat_map(|line| &line.glyphs);
     let from_baseline = glyphs
-        .zip(letter_boxes(layout))
+        .zip(letter_boxes(layout, &[FONT]))
         .map(|(glyph, letter)| Rect {
             top: letter.top - glyph.y,
             bottom: letter.bottom - glyph.y,
@@ -238,7 +238,10 @@ fn assert_letters_keep_the_inset(shape: &Shape, text: &str) {
     ] {
         let options = roomy_options(inset, outline, cells);
         let layout = fit(&region(&pixels), text, &font(), &options).unwrap();
-        let letters = with_outline(&letter_boxes(&layout), layout.size * outline / 100.0);
+        let letters = with_outline(
+            &letter_boxes(&layout, &[FONT]),
+            layout.size * outline / 100.0,
+        );
         let drawn = around(&letters);
         let nearest_side = drawn.left.min(drawn.top);
         let farthest_side = drawn.right.max(drawn.bottom);
@@ -283,7 +286,10 @@ fn letters_stay_inside_polygons() {
             let region = Region::from_polygon(corners).unwrap();
             let options = roomy_options(inset, outline, cells);
             let layout = fit(&region, SPEECH, &font(), &options).unwrap();
-            let letters = with_outline(&letter_boxes(&layout), layout.size * outline / 100.0);
+            let letters = with_outline(
+                &letter_boxes(&layout, &[FONT]),
+                layout.size * outline / 100.0,
+            );
             for letter in &letters {
                 let middle = (
                     f32::midpoint(letter.left, letter.right),
@@ -326,7 +332,7 @@ fn a_tail_does_not_pull_the_text_out_of_the_middle() {
     let [.., with_tail] = &SHAPES;
     let drawn = |pixels: &[u8]| {
         let layout = fit(&region(pixels), "WHAT NOW", &font(), &options(12.0, 24.0)).unwrap();
-        around(&letter_boxes(&layout))
+        around(&letter_boxes(&layout, &[FONT]))
     };
     let (plain, tailed) = (drawn(&mask(bubble)), drawn(&mask(with_tail.contains)));
     assert!((plain.top - tailed.top).abs() < 4.0, "{plain:?} {tailed:?}");
@@ -393,7 +399,7 @@ fn text_that_fits_only_far_from_the_middle_is_still_drawn() {
     let at_top = aligned(VerticalAlign::Top, options);
     let largest = fit(&region, "HELLO", &font(), &at_top).unwrap();
     assert!((layout.size - largest.size).abs() < 0.001);
-    let drawn = around(&letter_boxes(&layout));
+    let drawn = around(&letter_boxes(&layout, &[FONT]));
     assert!(
         close(drawn.bottom, 60.0) || close(drawn.top, 140.0),
         "{drawn:?}"
@@ -411,7 +417,7 @@ fn the_middle_and_the_bottom_are_exact_between_two_cells() {
             ..options(20.0, 20.0)
         };
         let layout = fit(&rectangle(200.0, height), "HE", &font(), &options).unwrap();
-        around(&letter_boxes(&layout))
+        around(&letter_boxes(&layout, &[FONT]))
     };
     let center = drawn(VerticalAlign::Center);
     let middle = f32::midpoint(center.top, center.bottom);
@@ -428,7 +434,7 @@ fn one_line_wins_when_two_are_less_than_a_cell_closer_to_the_middle() {
         ..options(20.0, 20.0)
     };
     let line = |region: &Region| fit(region, "HE YOU", &font(), &options).unwrap();
-    let letters = around(&letter_boxes(&line(&rectangle(200.0, 200.0))));
+    let letters = around(&letter_boxes(&line(&rectangle(200.0, 200.0)), &[FONT]));
     let band = (letters.bottom - letters.top).ceil();
     let band_top = (100.0 - band / 2.0).floor() + 3.0;
     let contains =
@@ -495,7 +501,7 @@ fn one_word_is_as_large_as_its_shape() {
         ..options(5.0, 300.0)
     };
     let layout = fit(&rectangle(150.0, 60.0), "WHAT", &font(), &precise).unwrap();
-    let drawn = around(&letter_boxes(&layout));
+    let drawn = around(&letter_boxes(&layout, &[FONT]));
     let next = 1.0 / 0.98;
     let too_wide = (drawn.right - drawn.left) * next > 149.0;
     let too_tall = (drawn.bottom - drawn.top) * next > 59.0;
@@ -559,7 +565,7 @@ fn text_goes_where_the_alignment_says() {
             ..options(20.0, 20.0)
         };
         let layout = fit(&rectangle(width, height), "HI", &font(), &options).unwrap();
-        around(&letter_boxes(&layout))
+        around(&letter_boxes(&layout, &[FONT]))
     };
 
     let top_start = drawn(VerticalAlign::Top, HorizontalAlign::Start);
@@ -590,7 +596,7 @@ fn several_lines_are_aligned_as_one_block() {
         };
         let layout = fit(&rectangle(60.0, height), "HI WHAT", &font(), &options).unwrap();
         assert_eq!(texts(&layout), ["HI", "WHAT"]);
-        let letters = letter_boxes(&layout);
+        let letters = letter_boxes(&layout, &[FONT]);
         [around(&letters[..2]), around(&letters[2..])]
     };
     let [first, last] = drawn(VerticalAlign::Top, HorizontalAlign::Start);
@@ -605,7 +611,7 @@ fn several_lines_are_aligned_as_one_block() {
 fn text_goes_to_the_nearest_place_when_the_middle_is_too_narrow() {
     let neck = mask(|x, y| !(72.0..130.0).contains(&y) || x < 10.0);
     let layout = fit(&region(&neck), "HI", &font(), &options(20.0, 20.0)).unwrap();
-    assert!(close(around(&letter_boxes(&layout)).bottom, 72.0));
+    assert!(close(around(&letter_boxes(&layout, &[FONT])).bottom, 72.0));
 }
 
 fn small_text_follows_the_shape_instead_of_using_fewer_lines() {
@@ -617,7 +623,7 @@ fn small_text_follows_the_shape_instead_of_using_fewer_lines() {
         };
         let text = "I told you not to open that door";
         let layout = fit(&pyramid, text, &font(), &options).unwrap();
-        (layout.lines.len(), around(&letter_boxes(&layout)))
+        (layout.lines.len(), around(&letter_boxes(&layout, &[FONT])))
     };
     let (lines, top) = drawn(VerticalAlign::Top);
     assert!(lines > 3 && top.top < 30.0, "{lines} lines, {top:?}");
@@ -632,7 +638,7 @@ fn small_text_follows_the_shape_instead_of_using_fewer_lines() {
 fn every_part_of_a_row_counts_for_the_middle() {
     let arch = mask(|x, y| y < 40.0 || !(80.0..120.0).contains(&x));
     let layout = fit(&region(&arch), "HI", &font(), &options(20.0, 20.0)).unwrap();
-    let drawn = around(&letter_boxes(&layout));
+    let drawn = around(&letter_boxes(&layout, &[FONT]));
     let half_of_the_area_is_above = 95.0;
     let middle = f32::midpoint(drawn.top, drawn.bottom);
     assert!(close(middle, half_of_the_area_is_above), "{drawn:?}");
@@ -641,7 +647,7 @@ fn every_part_of_a_row_counts_for_the_middle() {
 fn text_leaves_the_middle_only_as_far_as_it_needs_to() {
     let funnel = Region::from_polygon(&[(0.0, 0.0), (200.0, 0.0), (100.0, 200.0)]).unwrap();
     let layout = fit(&funnel, "WIDER", &font(), &options(48.0, 48.0)).unwrap();
-    let drawn = around(&letter_boxes(&layout));
+    let drawn = around(&letter_boxes(&layout, &[FONT]));
     let width_at_the_bottom_of_the_text = 200.0 - drawn.bottom;
     let spare = width_at_the_bottom_of_the_text - (drawn.right - drawn.left);
     assert!((0.0..4.0).contains(&spare), "{drawn:?}");

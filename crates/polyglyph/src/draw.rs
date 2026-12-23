@@ -1,7 +1,7 @@
 use crate::fit::{FitOptions, Layout, fit};
 use crate::region::Region;
 use crate::render::{Canvas, CanvasSize, Colors, DrawError, Drawing};
-use crate::shape::Font;
+use crate::shape::FontPack;
 
 /// A text and the shape it has to stay inside.
 #[derive(Clone, Copy)]
@@ -9,7 +9,7 @@ pub struct TextArea<'a> {
     /// In pixels of the canvas.
     pub region: &'a Region,
     pub text: &'a str,
-    pub font: &'a Font,
+    pub font: &'a FontPack,
     pub options: FitOptions,
     pub colors: Colors,
 }

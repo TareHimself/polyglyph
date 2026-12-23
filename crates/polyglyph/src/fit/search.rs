@@ -188,7 +188,12 @@ impl Search<'_> {
                     let x = origin + (placed.x + glyph.x) * size;
                     let y = baseline + glyph.y * size;
                     let (x, y) = self.scale.point_from_cells((x, y));
-                    Glyph { id: glyph.id, x, y }
+                    Glyph {
+                        font: glyph.font,
+                        id: glyph.id,
+                        x,
+                        y,
+                    }
                 })
                 .collect();
             glyphs

@@ -12,7 +12,7 @@ pub use options::{
 };
 
 use crate::region::Region;
-use crate::shape::{Font, Words};
+use crate::shape::{FontPack, Words};
 use search::Search;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -40,10 +40,12 @@ pub struct Line {
     pub glyphs: Vec<Glyph>,
 }
 
-/// One glyph of the font, placed by its origin on the baseline. In the units of the region, with
+/// One glyph of a font, placed by its origin on the baseline. In the units of the region, with
 /// y pointing down.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Glyph {
+    /// 0 is the main font, 1 the first fallback, and so on.
+    pub font: usize,
     pub id: u32,
     pub x: f32,
     pub y: f32,
@@ -67,11 +69,11 @@ pub enum FitError {
 ///
 /// # Errors
 ///
-/// When there is nothing to draw, the font lacks a letter, or the text does not fit at any size.
+/// When there is nothing to draw, no font has a letter, or the text does not fit at any size.
 pub fn fit(
     region: &Region,
     text: &str,
-    font: &Font,
+    font: &FontPack,
     options: &FitOptions,
 ) -> Result<Layout, FitError> {
     let outline = options.outline.share_of_size();
@@ -91,7 +93,7 @@ pub fn fit(
         scale,
         words: &words,
         ink,
-        line_height: (font.line_height() + 2.0 * outline).max(ink.height()),
+        line_height: (words.line_height() + 2.0 * outline).max(ink.height()),
         options,
     };
     search.best_layout().ok_or(FitError::TooLongAtMinSize)
@@ -107,7 +109,7 @@ impl fmt::Display for FitError {
                     "the shape has no room for one line at the smallest font size"
                 )
             }
-            Self::MissingGlyphs(letters) => write!(f, "the font does not have {letters:?}"),
+            Self::MissingGlyphs(letters) => write!(f, "no font has {letters:?}"),
             Self::TooLongAtMinSize => {
                 write!(f, "the text does not fit at the smallest font size")
             }

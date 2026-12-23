@@ -22,7 +22,7 @@ mod python_module {
     #[pymodule_export]
     use crate::errors::{DrawError, FitError, TextsNotDrawn};
     #[pymodule_export]
-    use crate::font::Font;
+    use crate::font::{Font, FontPack};
     #[pymodule_export]
     use crate::layout::{Glyph, Layout, Line, fit};
     #[pymodule_export]
