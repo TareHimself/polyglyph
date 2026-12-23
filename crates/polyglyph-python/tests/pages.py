@@ -43,6 +43,7 @@ def reference_page() -> list[pg.TextArea]:
         horizontal="end",
         hyphenate="en",
     )
+    hourglass = [(20, 10), (180, 10), (110, 100), (180, 190), (20, 190), (90, 100)]
     diamond = [(220, 5), (295, 90.5), (220, 195), (130, 90.5)]
     return [
         pg.TextArea(
@@ -58,5 +59,12 @@ def reference_page() -> list[pg.TextArea]:
             font,
             detailed,
             pg.Colors((200, 30, 40), (255, 240, 120)),
+        ),
+        pg.TextArea(
+            pg.Region.from_polygon(hourglass),
+            "HELLO THERE",
+            font,
+            pg.FitOptions(min_size=5, max_size=60),
+            pg.Colors((40, 90, 160), (0, 0, 0)),
         ),
     ]

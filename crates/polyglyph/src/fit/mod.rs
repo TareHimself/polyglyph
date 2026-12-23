@@ -28,7 +28,8 @@ pub enum SizeHit {
     /// It has the largest size, so it could have been bigger.
     Max,
     Between,
-    /// Only the smallest size fits.
+    /// Only the smallest size fits. With [`VerticalAlign::Center`], a larger one may fit farther from
+    /// the middle.
     Min,
 }
 
@@ -57,6 +58,9 @@ pub enum FitError {
 }
 
 /// Finds the largest font size at which `text` fits in `region`, and places every letter.
+///
+/// With [`VerticalAlign::Center`], it is the largest size that fits close to the middle. If no size
+/// does, it is the largest that fits anywhere.
 ///
 /// Sizes are tried from the largest down, each one `tolerance` smaller than the last, and then the
 /// smallest. Any white space separates words.
@@ -90,7 +94,7 @@ pub fn fit(
         line_height: (font.line_height() + 2.0 * outline).max(ink.height()),
         options,
     };
-    search.largest_layout().ok_or(FitError::TooLongAtMinSize)
+    search.best_layout().ok_or(FitError::TooLongAtMinSize)
 }
 
 impl fmt::Display for FitError {

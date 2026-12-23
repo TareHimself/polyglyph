@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use blocks::{SIZE, block_options, blocks};
 use common::{font, options};
 use letters::{around, letter_boxes, texts};
-use polyglyph::{Region, SizeHit, fit};
+use polyglyph::{FitOptions, Region, SizeHit, VerticalAlign, fit};
 
 const TEXTS: [&[&[&str]]; 6] = [
     &[
@@ -136,7 +136,11 @@ fn assert_agrees(exhaustive: &mut Exhaustive, widths: &[f32]) -> bool {
     let exists = [widths, &across_two_blocks]
         .into_iter()
         .any(|bars| (0..bars.len()).any(|top| exhaustive.fits((0, 0), &bars[top..])));
-    let layout = fit(&blocks(widths), &text, &font(), &block_options());
+    let anywhere = FitOptions {
+        vertical: VerticalAlign::Top,
+        ..block_options()
+    };
+    let layout = fit(&blocks(widths), &text, &font(), &anywhere);
     let is_full_size = layout
         .as_ref()
         .is_ok_and(|found| found.size_hit == SizeHit::Max);
