@@ -8,7 +8,7 @@ Polyglyph finds the largest font size that fits around the middle of each shape,
 
 ```rust
 let region = Region::from_mask(width, height, &pixels)?; // 0 is outside, anything else is inside
-let font = Font::from_bytes(std::fs::read("font.ttf")?, 0)?;
+let font = FontPack::from(Font::from_bytes(std::fs::read("font.ttf")?, 0)?);
 let options = FitOptions {
     sizes: SizeRange::new(5.0, 30.0)?,
     tolerance: Tolerance::default(),   // each size tried is 2% smaller than the last
@@ -26,6 +26,21 @@ let layout = fit(&region, "HELLO THERE", &font, &options)?;
 `layout` holds the font size, the position of every letter, and whether the size reached the end of its range. Sizes, gaps and positions use the units of the shape, which are pixels for a mask. Text that cannot fit gives an error with the reason.
 
 `Top` and `Bottom` use the largest size that fits anywhere in the shape. `Center` uses the largest size that fits close to the middle of the shape's area, so the text can be smaller. Close means that the middle of the text is at most half the font size away. If no size fits that close, `Center` uses the largest size that fits anywhere. A line is never broken early to move the text further up or down.
+
+## Several fonts
+
+A `FontPack` is a main font with fallback fonts, in the order to try them. One pack can cover many languages.
+
+```rust
+let fonts = FontPack::new(comic, [vietnamese, korean]);
+let layout = fit(&region, "Hello được 안녕 ♥", &fonts, &options)?;
+```
+
+- A word with a letter that the main font lacks comes from the first font that has all its letters. If no font has them all, each letter comes from the first font that has it.
+- A symbol, digit or punctuation mark changes font on its own, so the ♥ in `you♥` leaves `you` as it is.
+- Some fonts have an empty glyph for letters they do not draw. Such a letter comes from the next font that shows it. If none does, it leaves a gap.
+- Lines are as tall as the tallest font used in the text. All fonts use the same font size.
+- `glyph.font` says which font a glyph came from: 0 is the main font, 1 the first fallback.
 
 ## Drawing
 
@@ -74,6 +89,8 @@ share = mask[..., None] / 255
 page = page * (1 - share) + text[..., :3] * share
 ```
 
+For several fonts, pass `pg.FontPack(main, [first_fallback, second_fallback])` in place of the font.
+
 `results` holds a `Layout` or a `DrawError` for each text. Call `results.check()` to get the layouts, or one `TextsNotDrawn` that lists every text that was not drawn. `pg.fit` gives the layout without drawing.
 
 Other Python threads run during `fit` and `draw`. Do not touch the arrays of a canvas until `draw` returns.
@@ -83,7 +100,8 @@ Other Python threads run during `fit` and `draw`. Do not touch the arrays of a c
 - Text runs from left to right only. Vertical text does not work yet, and Arabic or Hebrew words come out in the wrong order.
 - Lines break at spaces. With `hyphenate`, they also break between syllables and after hyphens inside words. Japanese, Chinese or Thai text without spaces stays on one line.
 - Line breaks in the text count as spaces.
-- Each text uses one font. If the font lacks a letter, the text is not drawn, and the error names the letter.
+- If no font in the pack has a letter, the text is not drawn, and the error names the letter.
+- Color emoji are not drawn in color. Letters are drawn from their outlines.
 - `draw` refuses a text that goes over the edge of the canvas. It does not cut it off.
 
 ## Crates
@@ -115,4 +133,4 @@ uv run --locked --project crates/polyglyph-python python scripts/story.py crates
 
 Use Polyglyph under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), whichever you prefer. Contributions come under both.
 
-The test font Comic Neue has its own license, the [SIL Open Font License](crates/polyglyph/tests/fonts/OFL.txt).
+The test fonts have their own license, the SIL Open Font License: [Comic Neue](crates/polyglyph/tests/fonts/OFL-ComicNeue.txt), [Noto Sans](crates/polyglyph/tests/fonts/OFL-NotoSans.txt) and [Noto Sans KR](crates/polyglyph/tests/fonts/OFL-NotoSansKR.txt). The two Noto fonts are cut down to the letters that the tests use.

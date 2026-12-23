@@ -7,7 +7,11 @@ import polyglyph as pg
 from numpy.typing import NDArray
 
 ROOT = Path(__file__).parents[3]
-FONT = (ROOT / "crates/polyglyph/tests/fonts/ComicNeue-Regular.ttf").read_bytes()
+FONTS = ROOT / "crates/polyglyph/tests/fonts"
+FONT = (FONTS / "ComicNeue-Regular.ttf").read_bytes()
+KOREAN = (FONTS / "NotoSansKR-Cut.ttf").read_bytes()
+VIETNAMESE = (FONTS / "NotoSans-Cut.ttf").read_bytes()
+MIXED = "Hello được Привет 안녕 ♥"
 WIDTH, HEIGHT = 300, 200
 BLACK = pg.Colors(text=(0, 0, 0), outline=(255, 255, 255))
 SPEECH = "I never thought we would meet again"
@@ -27,6 +31,11 @@ def area(text: str = SPEECH, **options: float) -> pg.TextArea:
     sizes = {"min_size": 5.0, "max_size": 60.0} | options
     region = pg.Region.from_mask(ellipse())
     return pg.TextArea(region, text, pg.Font.from_bytes(FONT), pg.FitOptions(**sizes), BLACK)
+
+
+def pack() -> pg.FontPack:
+    fallbacks = [pg.Font.from_bytes(data) for data in (KOREAN, VIETNAMESE)]
+    return pg.FontPack(pg.Font.from_bytes(FONT), fallbacks)
 
 
 def reference_page() -> list[pg.TextArea]:
@@ -66,5 +75,12 @@ def reference_page() -> list[pg.TextArea]:
             font,
             pg.FitOptions(min_size=5, max_size=60),
             pg.Colors((40, 90, 160), (0, 0, 0)),
+        ),
+        pg.TextArea(
+            pg.Region.from_polygon([(50, 60), (250, 60), (250, 140), (50, 140)]),
+            MIXED,
+            pack(),
+            pg.FitOptions(min_size=5, max_size=60),
+            pg.Colors((90, 40, 120), (0, 0, 0)),
         ),
     ]

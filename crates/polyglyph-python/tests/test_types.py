@@ -13,12 +13,14 @@ font = pg.Font.from_bytes(Path("comic.ttf").read_bytes())
 options = pg.FitOptions(min_size=14, max_size=42, outline=8, vertical="top", hyphenate="en")
 colors = pg.Colors(text=(0, 0, 0), outline=(255, 255, 255))
 region = pg.Region.from_polygon([(0, 0), (80, 0), (80, 80.5)])
+pack = pg.FontPack(font, [font])
 masked = pg.Region.from_mask(np.zeros((9, 9)) > 0)
-areas = [pg.TextArea(region, "HI", font, options, colors), pg.TextArea(masked, "YOU", font, options, colors)]
+areas = [pg.TextArea(region, "HI", font, options, colors), pg.TextArea(masked, "YOU", pack, options, colors)]
 for area, result in zip(areas, pg.draw(canvas, areas)):
     match result:
         case pg.Layout():
             size: float = result.size
+            fonts: list[int] = [glyph.font for line in result.lines for glyph in line.glyphs]
         case pg.DrawError():
             print(area.text, result.reason == "outside_canvas", result.missing_glyphs)
 layouts: list[pg.Layout] = pg.draw(canvas, areas).check()
@@ -32,6 +34,7 @@ WRONG = {
     "pg.draw(canvas, ['text'])": "list-item",
     "pg.Colors((0, 0), (0, 0, 0))": "arg-type",
     "pg.TextsNotDrawn(failed={})": "call-arg",
+    "pg.FontPack(b'font', [])": "arg-type",
     "pg.fitt": "attr-defined",
 }
 

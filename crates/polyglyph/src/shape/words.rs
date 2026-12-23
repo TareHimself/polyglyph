@@ -5,11 +5,12 @@ use std::rc::Rc;
 use hypher::Lang;
 
 use super::breaks::break_points;
-use super::{Font, Ink, Run};
+use super::pack::{Stretch, joined};
+use super::{FontPack, Ink, Run};
 
 /// The words of a text, with every word and piece measured at most once.
 pub(crate) struct Words<'a> {
-    font: &'a Font,
+    fonts: &'a FontPack,
     outline: f32,
     all: Vec<Word<'a>>,
     space: Run,
@@ -27,6 +28,7 @@ struct Word<'a> {
     text: &'a str,
     /// Where a part may start or end: the start of the word, its break points and its end.
     stops: Vec<usize>,
+    stretches: Vec<Stretch>,
     whole: Rc<Run>,
 }
 
@@ -67,7 +69,7 @@ impl<'a> Words<'a> {
     /// `outline` is a share of the font size.
     pub(crate) fn new(
         text: &'a str,
-        font: &'a Font,
+        fonts: &'a FontPack,
         outline: f32,
         hyphenate: Option<Lang>,
     ) -> Self {
@@ -75,18 +77,20 @@ impl<'a> Words<'a> {
             .split_whitespace()
             .map(|text| {
                 let breaks = hyphenate.map_or_else(Vec::new, |lang| break_points(text, lang));
+                let stretches = fonts.stretches(text);
                 Word {
                     text,
                     stops: [vec![0], breaks, vec![text.len()]].concat(),
-                    whole: Rc::new(Run::new(font, text, outline)),
+                    whole: Rc::new(Run::new(fonts, text, &stretches, outline)),
+                    stretches,
                 }
             })
             .collect();
         Self {
-            font,
+            fonts,
             outline,
             all,
-            space: Run::new(font, " ", outline),
+            space: symbol_run(fonts, " ", outline),
             pieces: RefCell::default(),
         }
     }
@@ -101,7 +105,7 @@ impl<'a> Words<'a> {
 
     pub(crate) fn missing_glyphs(&self) -> Vec<char> {
         let can_split = self.all.iter().any(|word| word.stops.len() > 2);
-        let hyphen = can_split.then(|| Run::new(self.font, "-", self.outline));
+        let hyphen = can_split.then(|| symbol_run(self.fonts, "-", self.outline));
         let space = (self.all.len() > 1).then_some(&self.space);
         let mut missing: Vec<char> = self
             .all
@@ -114,6 +118,14 @@ impl<'a> Words<'a> {
         missing.sort_unstable();
         missing.dedup();
         missing
+    }
+
+    /// The tallest line height of the fonts that the words use.
+    pub(crate) fn line_height(&self) -> f32 {
+        let stretches = self.all.iter().flat_map(|word| &word.stretches);
+        stretches
+            .map(|stretch| self.fonts.font(stretch.font).line_height())
+            .fold(0.0, f32::max)
     }
 
     pub(crate) fn space_advance(&self) -> f32 {
@@ -201,12 +213,40 @@ impl<'a> Words<'a> {
         }
         let mut pieces = self.pieces.borrow_mut();
         let run = pieces.entry((part, ending)).or_insert_with(|| {
-            Rc::new(match ending {
-                Ending::Hyphen => Run::new(self.font, &self.text(part), self.outline),
-                Ending::Open => Run::new(self.font, self.letters(part), self.outline),
-            })
+            let text = match ending {
+                Ending::Hyphen => self.text(part),
+                Ending::Open => self.letters(part).to_owned(),
+            };
+            let stretches = self.stretches(part, text.len());
+            Rc::new(Run::new(self.fonts, &text, &stretches, self.outline))
         });
         Rc::clone(run)
+    }
+
+    /// Every piece keeps the fonts of its whole word. Text after the letters is a hyphen.
+    fn stretches(&self, part: Part, text_len: usize) -> Vec<Stretch> {
+        let word = &self.all[part.word];
+        let (from, to) = (word.stops[part.from], word.stops[part.to]);
+        let inside = word
+            .stretches
+            .iter()
+            .filter(|stretch| stretch.range.start < to && stretch.range.end > from);
+        let mut stretches: Vec<Stretch> = inside
+            .map(|stretch| Stretch {
+                font: stretch.font,
+                range: stretch.range.start.max(from) - from..stretch.range.end.min(to) - from,
+            })
+            .collect();
+        let letters_end = to - from;
+        if let Some(last) = stretches.last()
+            && letters_end < text_len
+        {
+            stretches.push(Stretch {
+                font: self.fonts.font_for_hyphen_after(last.font),
+                range: letters_end..text_len,
+            });
+        }
+        joined(stretches)
     }
 
     /// The letters of `part`, with a hyphen when the word goes on after it.
@@ -225,4 +265,12 @@ impl<'a> Words<'a> {
         let word = &self.all[part.word];
         &word.text[word.stops[part.from]..word.stops[part.to]]
     }
+}
+
+fn symbol_run(fonts: &FontPack, symbol: &str, outline: f32) -> Run {
+    let stretch = Stretch {
+        font: fonts.font_for(symbol),
+        range: 0..symbol.len(),
+    };
+    Run::new(fonts, symbol, &[stretch], outline)
 }

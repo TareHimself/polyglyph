@@ -1,6 +1,8 @@
 mod breaks;
-#[cfg(feature = "render")]
 mod contours;
+mod coverage;
+mod letters;
+mod pack;
 mod run;
 mod words;
 
@@ -8,6 +10,7 @@ use std::error::Error;
 use std::fmt;
 
 pub use hypher::Lang;
+pub use pack::FontPack;
 pub(crate) use run::{Ink, Run};
 pub(crate) use words::{Part, Position, Words};
 
@@ -42,6 +45,10 @@ impl Font {
         }
         let line_height = units / f32::from(face.units_per_em());
         Ok(Self { face, line_height })
+    }
+
+    pub(crate) fn has_ink(&self, glyph: u32) -> bool {
+        run::ink_extents(&self.face, glyph).is_some()
     }
 
     /// From the top of one line to the top of the next, as a share of the font size.

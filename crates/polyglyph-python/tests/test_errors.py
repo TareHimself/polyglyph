@@ -117,3 +117,20 @@ def test_a_wrong_value_is_refused_and_says_what_is_allowed() -> None:
     with pytest.raises(TypeError):
         pg.draw(canvas, ["not a text area"])
     assert not text.any() and not mask.any() and not TEXT.any() and not MASK.any()
+
+
+def test_a_font_pack_takes_only_fonts() -> None:
+    font = area().font
+    for wrong in ([font, b"font"], font, None):
+        with pytest.raises(TypeError):
+            pg.FontPack(font, wrong)
+    with pytest.raises(TypeError):
+        pg.FontPack(pg.FontPack(font, []), [])
+    with pytest.raises(TypeError, match="font"):
+        pg.TextArea(area().region, "HELLO", b"font", area().options, BLACK)
+
+    alone = pg.FontPack(font, [])
+    packed = pg.TextArea(area().region, "HELLO", alone, area().options, BLACK)
+    assert packed.font is alone and area().font is not alone
+    [plain, same] = (pg.fit(area().region, "HELLO", used, area().options) for used in (font, alone))
+    assert plain.size == same.size

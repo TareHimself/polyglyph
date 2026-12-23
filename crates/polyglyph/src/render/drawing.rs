@@ -5,7 +5,7 @@ use super::band::band_around;
 use super::canvas::CanvasSize;
 use super::glyphs::Placement;
 use crate::fit::Layout;
-use crate::shape::Font;
+use crate::shape::FontPack;
 
 /// In pixels. Edges snap to a quarter of a pixel, so a smaller overhang covers nothing.
 const INVISIBLE_OVERHANG: f32 = 0.1;
@@ -40,7 +40,7 @@ impl Drawing {
     /// `outline` is the width on each side of a letter, in pixels.
     pub(crate) fn new(
         layout: &Layout,
-        font: &Font,
+        font: &FontPack,
         outline: f32,
         canvas: CanvasSize,
     ) -> Result<Self, DrawError> {

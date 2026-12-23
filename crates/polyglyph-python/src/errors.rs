@@ -122,7 +122,9 @@ impl DrawError {
         let (reason, missing) = match error {
             polyglyph::DrawError::Fit(error) => (fit_reason(error), missing_glyphs(py, error)?),
             polyglyph::DrawError::OutsideCanvas => ("outside_canvas", PyTuple::empty(py)),
-            polyglyph::DrawError::UnreadableGlyph(_) => ("unreadable_glyph", PyTuple::empty(py)),
+            polyglyph::DrawError::UnreadableGlyph { .. } => {
+                ("unreadable_glyph", PyTuple::empty(py))
+            }
         };
         py.get_type::<Self>()
             .call1((error.to_string(), reason, missing))

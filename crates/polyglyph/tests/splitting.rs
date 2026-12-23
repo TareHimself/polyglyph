@@ -1,11 +1,13 @@
 mod blocks;
 mod common;
 mod letters;
+mod tables;
 
 use blocks::{block_options, blocks};
 use common::{FONT, font, options};
 use letters::{around, letter_boxes, texts};
-use polyglyph::{FitOptions, Font, Layout, Region, SizeHit, fit};
+use polyglyph::{FitOptions, Font, FontPack, Layout, Region, SizeHit, fit};
+use tables::curves_of;
 
 fn lines_in(width: f32, text: &str) -> Vec<String> {
     let corners = [(0.0, 0.0), (width, 0.0), (width, 400.0), (0.0, 400.0)];
@@ -18,7 +20,7 @@ fn width_of(text: &str) -> f32 {
     let corners = [(0.0, 0.0), (2000.0, 0.0), (2000.0, 100.0), (0.0, 100.0)];
     let region = Region::from_polygon(&corners).unwrap();
     let layout: Layout = fit(&region, text, &font(), &options(20.0, 20.0)).unwrap();
-    let drawn = around(&letter_boxes(&layout));
+    let drawn = around(&letter_boxes(&layout, &[FONT]));
     (drawn.right - drawn.left + 3.0).ceil()
 }
 
@@ -82,30 +84,12 @@ fn a_piece_gets_shorter_when_the_rest_would_not_fit_below() {
 }
 
 /// The test font with a hyphen four times as wide as the font size.
-fn font_with_a_wide_hyphen() -> Font {
+fn font_with_a_wide_hyphen() -> FontPack {
     let mut bytes = FONT.to_vec();
-    let read = |bytes: &[u8], at: usize, count: usize| {
-        let digits = bytes[at..at + count].iter();
-        digits.fold(0, |value, &byte| value << 8 | usize::from(byte))
-    };
-    let table = |tag: &[u8]| {
-        let record = FONT[12..].chunks(16).find(|record| record.starts_with(tag));
-        read(record.unwrap(), 8, 4)
-    };
-    let row = Region::from_polygon(&[(0.0, 0.0), (90.0, 0.0), (0.0, 90.0)]).unwrap();
-    let layout = fit(&row, "-", &font(), &options(20.0, 20.0)).unwrap();
-    let hyphen = usize::try_from(layout.lines[0].glyphs[0].id).unwrap();
-
-    let has_long_offsets = read(&bytes, table(b"head") + 50, 2) == 1;
-    let offset = if has_long_offsets {
-        read(&bytes, table(b"loca") + 4 * hyphen, 4)
-    } else {
-        2 * read(&bytes, table(b"loca") + 2 * hyphen, 2)
-    };
-    let units_per_em = u16::try_from(read(&bytes, table(b"head") + 18, 2)).unwrap();
-    let right_edge = table(b"glyf") + offset + 6;
-    bytes[right_edge..right_edge + 2].copy_from_slice(&(4 * units_per_em).to_be_bytes());
-    Font::from_bytes(bytes, 0).unwrap()
+    let face = harfrust::Font::new(FONT, 0).unwrap();
+    let right_edge = curves_of(FONT, '-') + 6;
+    bytes[right_edge..right_edge + 2].copy_from_slice(&(4 * face.units_per_em()).to_be_bytes());
+    Font::from_bytes(bytes, 0).unwrap().into()
 }
 
 #[test]

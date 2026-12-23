@@ -3,7 +3,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
 use crate::errors::FitError;
-use crate::font::Font;
+use crate::font::Fonts;
 use crate::options::FitOptions;
 use crate::region::Region;
 
@@ -25,6 +25,8 @@ pub struct Line {
 /// Placed by its origin on the baseline, with y pointing down.
 #[pyclass(frozen, get_all, module = "polyglyph")]
 pub struct Glyph {
+    /// 0 is the main font, 1 the first fallback, and so on.
+    font: usize,
     id: u32,
     x: f32,
     y: f32,
@@ -35,15 +37,19 @@ pub struct Glyph {
 /// With `vertical="center"`, it is the largest size that fits close to the middle. If no size does, it
 /// is the largest that fits anywhere.
 #[pyfunction]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "PyO3 gives the converted font by value"
+)]
 pub fn fit(
     py: Python<'_>,
     region: &Bound<'_, Region>,
     text: &str,
-    font: &Bound<'_, Font>,
+    font: Fonts,
     options: &Bound<'_, FitOptions>,
 ) -> PyResult<Layout> {
     let region = &region.get().inner;
-    let font = &font.get().inner;
+    let font = font.as_rust();
     let options = &options.get().inner;
     let fitted = py.detach(|| polyglyph::fit(region, text, font, options));
     match fitted {
@@ -74,6 +80,7 @@ impl Layout {
 impl Line {
     fn new(py: Python<'_>, line: polyglyph::Line) -> PyResult<Self> {
         let glyphs = line.glyphs.into_iter().map(|glyph| Glyph {
+            font: glyph.font,
             id: glyph.id,
             x: glyph.x,
             y: glyph.y,

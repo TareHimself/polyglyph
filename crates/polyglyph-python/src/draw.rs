@@ -3,7 +3,7 @@ use pyo3::types::{PyDict, PyTuple};
 
 use crate::canvas::Canvas;
 use crate::errors::{DrawError, TextsNotDrawn};
-use crate::font::Font;
+use crate::font::Fonts;
 use crate::layout::Layout;
 use crate::options::FitOptions;
 use crate::region::Region;
@@ -21,7 +21,7 @@ pub struct Colors {
 pub struct TextArea {
     region: Py<Region>,
     text: String,
-    font: Py<Font>,
+    font: Fonts,
     options: Py<FitOptions>,
     colors: Py<Colors>,
 }
@@ -54,7 +54,7 @@ impl TextArea {
     fn new(
         region: Py<Region>,
         text: String,
-        font: Py<Font>,
+        font: Fonts,
         options: Py<FitOptions>,
         colors: Py<Colors>,
     ) -> Self {
@@ -74,7 +74,7 @@ impl TextArea {
         polyglyph::TextArea {
             region: &self.region.get().inner,
             text: &self.text,
-            font: &self.font.get().inner,
+            font: self.font.as_rust(),
             options: self.options.get().inner,
             colors: polyglyph::Colors {
                 text: text.into(),

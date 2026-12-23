@@ -1,12 +1,12 @@
 use polyglyph::{
-    Distance, FitOptions, Font, HorizontalAlign, Lang, OutlineWidth, Resolution, SizeRange,
-    Tolerance, VerticalAlign,
+    Distance, FitOptions, Font, FontPack, HorizontalAlign, Lang, OutlineWidth, Resolution,
+    SizeRange, Tolerance, VerticalAlign,
 };
 
 pub const FONT: &[u8] = include_bytes!("../fonts/ComicNeue-Regular.ttf");
 
-pub fn font() -> Font {
-    Font::from_bytes(FONT, 0).unwrap()
+pub fn font() -> FontPack {
+    Font::from_bytes(FONT, 0).unwrap().into()
 }
 
 pub fn options(smallest: f32, largest: f32) -> FitOptions {

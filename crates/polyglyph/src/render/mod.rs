@@ -21,8 +21,13 @@ pub enum DrawError {
     Fit(FitError),
     /// Part of the text or its outline would be outside the canvas.
     OutsideCanvas,
-    /// The font has no usable curves for this glyph.
-    UnreadableGlyph(u32),
+    /// The font has no usable curves for this glyph. `font` counts like [`Glyph::font`].
+    ///
+    /// [`Glyph::font`]: crate::Glyph::font
+    UnreadableGlyph {
+        font: usize,
+        id: u32,
+    },
 }
 
 impl From<FitError> for DrawError {
@@ -36,7 +41,15 @@ impl fmt::Display for DrawError {
         match self {
             Self::Fit(error) => error.fmt(f),
             Self::OutsideCanvas => write!(f, "the text is not completely inside the canvas"),
-            Self::UnreadableGlyph(id) => write!(f, "the font has no usable curves for glyph {id}"),
+            Self::UnreadableGlyph { font: 0, id } => {
+                write!(f, "the main font has no usable curves for glyph {id}")
+            }
+            Self::UnreadableGlyph { font, id } => {
+                write!(
+                    f,
+                    "fallback font {font} has no usable curves for glyph {id}"
+                )
+            }
         }
     }
 }

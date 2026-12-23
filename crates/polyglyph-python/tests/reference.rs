@@ -6,8 +6,8 @@ use std::path::Path;
 use std::{env, fs};
 
 use polyglyph::{
-    Canvas, Colors, Distance, FitOptions, Font, HorizontalAlign, Lang, Layout, OutlineWidth,
-    Pixels, Region, Resolution, SizeRange, TextArea, Tolerance, VerticalAlign, draw,
+    Canvas, Colors, Distance, FitOptions, Font, FontPack, HorizontalAlign, Lang, Layout,
+    OutlineWidth, Pixels, Region, Resolution, SizeRange, TextArea, Tolerance, VerticalAlign, draw,
 };
 
 const WIDTH: u32 = 300;
@@ -16,46 +16,55 @@ const HEIGHT: u32 = 200;
 fn main() -> Result<(), Box<dyn Error>> {
     let folder = env::args().nth(1).ok_or("give a folder")?;
     let folder = Path::new(&folder);
-    let font = include_bytes!("../../polyglyph/tests/fonts/ComicNeue-Regular.ttf");
-    let font = Font::from_bytes(font.as_slice(), 0)?;
-    let (ellipse, diamond, hourglass) = (ellipse()?, diamond()?, hourglass()?);
+    let main = Font::from_bytes(
+        include_bytes!("../../polyglyph/tests/fonts/ComicNeue-Regular.ttf").as_slice(),
+        0,
+    )?;
+    let (font, pack) = (FontPack::from(main.clone()), pack(main)?);
+    let (ellipse, diamond, hourglass, middle) = (ellipse()?, diamond()?, hourglass()?, middle()?);
+    let (plain, detailed) = (plain_options()?, detailed_options()?);
+    let area = |region, text, font, options, colors: [[u8; 3]; 2]| TextArea {
+        region,
+        text,
+        font,
+        options,
+        colors: Colors {
+            text: colors[0],
+            outline: colors[1],
+        },
+    };
+    let (speech, words) = (
+        "I never thought we would meet again",
+        "Extraordinary misunderstandings",
+    );
+    let mixed = "Hello được Привет 안녕 ♥";
     let areas = [
-        TextArea {
-            region: &ellipse,
-            text: "I never thought we would meet again",
-            font: &font,
-            options: plain_options()?,
-            colors: Colors {
-                text: [10, 20, 30],
-                outline: [0, 0, 0],
-            },
-        },
-        TextArea {
-            region: &diamond,
-            text: "Extraordinary misunderstandings",
-            font: &font,
-            options: detailed_options()?,
-            colors: Colors {
-                text: [200, 30, 40],
-                outline: [255, 240, 120],
-            },
-        },
-        TextArea {
-            region: &hourglass,
-            text: "HELLO THERE",
-            font: &font,
-            options: plain_options()?,
-            colors: Colors {
-                text: [40, 90, 160],
-                outline: [0, 0, 0],
-            },
-        },
+        area(&ellipse, speech, &font, plain, [[10, 20, 30], [0, 0, 0]]),
+        area(
+            &diamond,
+            words,
+            &font,
+            detailed,
+            [[200, 30, 40], [255, 240, 120]],
+        ),
+        area(
+            &hourglass,
+            "HELLO THERE",
+            &font,
+            plain,
+            [[40, 90, 160], [0, 0, 0]],
+        ),
+        area(&middle, mixed, &pack, plain, [[90, 40, 120], [0, 0, 0]]),
     ];
+    write_page(folder, &areas)
+}
+
+fn write_page(folder: &Path, areas: &[TextArea]) -> Result<(), Box<dyn Error>> {
     for (name, pixels, channels) in [("rgb", Pixels::Rgb, 3), ("rgba", Pixels::Rgba, 4)] {
         let area = WIDTH as usize * HEIGHT as usize;
         let (mut text, mut mask) = (vec![0; area * channels], vec![0; area]);
         let mut canvas = Canvas::new(WIDTH, HEIGHT, pixels, &mut text, &mut mask, None)?;
-        let layouts: Vec<Layout> = draw(&mut canvas, &areas)
+        let layouts: Vec<Layout> = draw(&mut canvas, areas)
             .into_iter()
             .collect::<Result<_, _>>()?;
         fs::write(folder.join(format!("{name}.text")), text)?;
@@ -63,6 +72,21 @@ fn main() -> Result<(), Box<dyn Error>> {
         fs::write(folder.join(format!("{name}.layouts")), described(&layouts)?)?;
     }
     Ok(())
+}
+
+fn pack(main: Font) -> Result<FontPack, Box<dyn Error>> {
+    let korean = include_bytes!("../../polyglyph/tests/fonts/NotoSansKR-Cut.ttf");
+    let vietnamese = include_bytes!("../../polyglyph/tests/fonts/NotoSans-Cut.ttf");
+    let fallbacks = [
+        Font::from_bytes(korean.as_slice(), 0)?,
+        Font::from_bytes(vietnamese.as_slice(), 0)?,
+    ];
+    Ok(FontPack::new(main, fallbacks))
+}
+
+fn middle() -> Result<Region, Box<dyn Error>> {
+    let corners = [(50.0, 60.0), (250.0, 60.0), (250.0, 140.0), (50.0, 140.0)];
+    Ok(Region::from_polygon(&corners)?)
 }
 
 fn ellipse() -> Result<Region, Box<dyn Error>> {
@@ -129,7 +153,7 @@ fn described(layouts: &[Layout]) -> Result<String, Box<dyn Error>> {
         for line in &layout.lines {
             writeln!(lines, "{}", line.text)?;
             for glyph in &line.glyphs {
-                writeln!(lines, "{} {} {}", glyph.id, glyph.x, glyph.y)?;
+                writeln!(lines, "{} {} {} {}", glyph.font, glyph.id, glyph.x, glyph.y)?;
             }
         }
     }
