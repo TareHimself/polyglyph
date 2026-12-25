@@ -26,7 +26,7 @@ pub(super) fn base(letter: &str) -> Option<char> {
 }
 
 /// Soft hyphens, joiners, direction marks and other characters that never draw anything.
-fn is_invisible(char: char) -> bool {
+pub(super) fn is_invisible(char: char) -> bool {
     matches!(
         char,
         '\u{ad}'

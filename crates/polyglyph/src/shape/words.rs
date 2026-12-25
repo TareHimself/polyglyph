@@ -1,14 +1,18 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::ops::Range;
 use std::rc::Rc;
 
 use hypher::Lang;
 
 use super::breaks::break_points;
 use super::pack::{Stretch, joined};
+use super::segments::segments;
 use super::{FontPack, Ink, Run};
 
 /// The words of a text, with every word and piece measured at most once.
+///
+/// Text without spaces counts as several words where a line can break without a hyphen.
 pub(crate) struct Words<'a> {
     fonts: &'a FontPack,
     outline: f32,
@@ -26,6 +30,7 @@ enum Ending {
 
 struct Word<'a> {
     text: &'a str,
+    space_before: bool,
     /// Where a part may start or end: the start of the word, its break points and its end.
     stops: Vec<usize>,
     stretches: Vec<Stretch>,
@@ -75,15 +80,20 @@ impl<'a> Words<'a> {
     ) -> Self {
         let all = text
             .split_whitespace()
-            .map(|text| {
-                let breaks = hyphenate.map_or_else(Vec::new, |lang| break_points(text, lang));
+            .flat_map(|text| {
                 let stretches = fonts.stretches(text);
-                Word {
-                    text,
-                    stops: [vec![0], breaks, vec![text.len()]].concat(),
-                    whole: Rc::new(Run::new(fonts, text, &stretches, outline)),
-                    stretches,
-                }
+                segments(text).into_iter().map(move |segment| {
+                    let stretches = cut(&stretches, &segment);
+                    let text = &text[segment.clone()];
+                    let breaks = hyphenate.map_or_else(Vec::new, |lang| break_points(text, lang));
+                    Word {
+                        text,
+                        space_before: segment.start == 0,
+                        stops: [vec![0], breaks, vec![text.len()]].concat(),
+                        whole: Rc::new(Run::new(fonts, text, &stretches, outline)),
+                        stretches,
+                    }
+                })
             })
             .collect();
         Self {
@@ -106,7 +116,8 @@ impl<'a> Words<'a> {
     pub(crate) fn missing_glyphs(&self) -> Vec<char> {
         let can_split = self.all.iter().any(|word| word.stops.len() > 2);
         let hyphen = can_split.then(|| symbol_run(self.fonts, "-", self.outline));
-        let space = (self.all.len() > 1).then_some(&self.space);
+        let has_space = self.all.iter().skip(1).any(|word| word.space_before);
+        let space = has_space.then_some(&self.space);
         let mut missing: Vec<char> = self
             .all
             .iter()
@@ -128,8 +139,17 @@ impl<'a> Words<'a> {
             .fold(0.0, f32::max)
     }
 
-    pub(crate) fn space_advance(&self) -> f32 {
-        self.space.advance
+    /// Whether the text has white space right before `at`.
+    pub(crate) fn has_space_before(&self, at: Position) -> bool {
+        at.stop == 0 && self.all[at.word].space_before
+    }
+
+    pub(crate) fn space_before(&self, at: Position) -> f32 {
+        if self.has_space_before(at) {
+            self.space.advance
+        } else {
+            0.0
+        }
     }
 
     pub(crate) fn first(&self) -> Option<Part> {
@@ -227,16 +247,7 @@ impl<'a> Words<'a> {
     fn stretches(&self, part: Part, text_len: usize) -> Vec<Stretch> {
         let word = &self.all[part.word];
         let (from, to) = (word.stops[part.from], word.stops[part.to]);
-        let inside = word
-            .stretches
-            .iter()
-            .filter(|stretch| stretch.range.start < to && stretch.range.end > from);
-        let mut stretches: Vec<Stretch> = inside
-            .map(|stretch| Stretch {
-                font: stretch.font,
-                range: stretch.range.start.max(from) - from..stretch.range.end.min(to) - from,
-            })
-            .collect();
+        let mut stretches = cut(&word.stretches, &(from..to));
         let letters_end = to - from;
         if let Some(last) = stretches.last()
             && letters_end < text_len
@@ -265,6 +276,19 @@ impl<'a> Words<'a> {
         let word = &self.all[part.word];
         &word.text[word.stops[part.from]..word.stops[part.to]]
     }
+}
+
+/// The stretches inside `range`, counted from its start.
+fn cut(stretches: &[Stretch], range: &Range<usize>) -> Vec<Stretch> {
+    stretches
+        .iter()
+        .filter(|stretch| stretch.range.start < range.end && stretch.range.end > range.start)
+        .map(|stretch| Stretch {
+            font: stretch.font,
+            range: stretch.range.start.max(range.start) - range.start
+                ..stretch.range.end.min(range.end) - range.start,
+        })
+        .collect()
 }
 
 fn symbol_run(fonts: &FontPack, symbol: &str, outline: f32) -> Run {

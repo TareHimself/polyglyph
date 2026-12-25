@@ -10,6 +10,7 @@ ROOT = Path(__file__).parents[3]
 FONTS = ROOT / "crates/polyglyph/tests/fonts"
 FONT = (FONTS / "ComicNeue-Regular.ttf").read_bytes()
 KOREAN = (FONTS / "NotoSansKR-Cut.ttf").read_bytes()
+JAPANESE = (FONTS / "NotoSansJP-Cut.ttf").read_bytes()
 VIETNAMESE = (FONTS / "NotoSans-Cut.ttf").read_bytes()
 MIXED = "Hello được Привет 안녕 ♥"
 WIDTH, HEIGHT = 300, 200

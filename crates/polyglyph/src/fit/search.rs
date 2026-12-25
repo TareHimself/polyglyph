@@ -198,15 +198,21 @@ impl Search<'_> {
                 .collect();
             glyphs
         });
-        let texts: Vec<String> = line
-            .parts
-            .iter()
-            .map(|placed| self.words.text(placed.part))
-            .collect();
         Line {
-            text: texts.join(" "),
+            text: self.text_of(line),
             glyphs: glyphs.collect(),
         }
+    }
+
+    fn text_of(&self, line: &FilledLine) -> String {
+        let mut text = String::new();
+        for placed in &line.parts {
+            if !text.is_empty() && self.words.has_space_before(placed.part.start()) {
+                text.push(' ');
+            }
+            text += &self.words.text(placed.part);
+        }
+        text
     }
 }
 

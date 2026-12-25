@@ -6,7 +6,14 @@ use polyglyph::{
 pub const FONT: &[u8] = include_bytes!("../fonts/ComicNeue-Regular.ttf");
 
 pub fn font() -> FontPack {
-    Font::from_bytes(FONT, 0).unwrap().into()
+    pack(&[FONT])
+}
+
+pub fn pack(fonts: &[&[u8]]) -> FontPack {
+    let mut fonts = fonts
+        .iter()
+        .map(|&bytes| Font::from_bytes(bytes, 0).unwrap());
+    FontPack::new(fonts.next().unwrap(), fonts)
 }
 
 pub fn options(smallest: f32, largest: f32) -> FitOptions {

@@ -1,4 +1,4 @@
-//! Shapes made of blocks on top of each other, each with room for one line at size 20.
+//! Shapes made of blocks on top of each other, each with room for one line.
 
 use crate::common::options;
 use polyglyph::{FitOptions, Region, Resolution};
@@ -22,9 +22,9 @@ pub fn blocks(widths: &[f32]) -> Region {
     Region::from_polygon(&corners).unwrap()
 }
 
-pub fn block_options() -> FitOptions {
+pub fn block_options(size: f32) -> FitOptions {
     FitOptions {
         resolution: Resolution::new(CELLS).unwrap(),
-        ..options(SIZE / 2.0, SIZE)
+        ..options(size / 2.0, size)
     }
 }

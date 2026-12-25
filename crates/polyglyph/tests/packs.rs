@@ -4,10 +4,10 @@ mod common;
 mod letters;
 mod tables;
 
-use common::{FONT, font, options};
+use common::{FONT, font, options, pack};
 use letters::{Rect, around, letter_boxes, texts};
 use polyglyph::{
-    Canvas, Colors, DrawError, FitError, FitOptions, Font, FontPack, Glyph, Layout, Pixels, Region,
+    Canvas, Colors, DrawError, FitError, FitOptions, FontPack, Glyph, Layout, Pixels, Region,
     TextArea, draw, fit,
 };
 use tables::{curves_of, glyph_id};
@@ -24,13 +24,6 @@ const COLORS: Colors = Colors {
     text: [200, 30, 20],
     outline: [250, 220, 40],
 };
-
-fn pack(fonts: &[&[u8]]) -> FontPack {
-    let mut fonts = fonts
-        .iter()
-        .map(|&bytes| Font::from_bytes(bytes, 0).unwrap());
-    FontPack::new(fonts.next().unwrap(), fonts)
-}
 
 fn rectangle(width: f32, height: f32) -> Region {
     Region::from_polygon(&[(0.0, 0.0), (width, 0.0), (width, height), (0.0, height)]).unwrap()

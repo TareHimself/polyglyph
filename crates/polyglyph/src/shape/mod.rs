@@ -4,6 +4,7 @@ mod coverage;
 mod letters;
 mod pack;
 mod run;
+mod segments;
 mod words;
 
 use std::error::Error;
