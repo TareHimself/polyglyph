@@ -27,6 +27,18 @@ pub fn letter_boxes(layout: &Layout, fonts: &[&'static [u8]]) -> Vec<Rect> {
                 .glyph_metrics()
                 .extents(harfrust::GlyphId::new(glyph.id))
                 .unwrap();
+            if glyph.turned {
+                let (left, top) = (
+                    glyph.x + (ink.y_bearing - ink.height) * scale,
+                    glyph.y + ink.x_bearing * scale,
+                );
+                return Rect {
+                    left,
+                    right: left + ink.height * scale,
+                    top,
+                    bottom: top + ink.width * scale,
+                };
+            }
             let left = glyph.x + ink.x_bearing * scale;
             let top = glyph.y - ink.y_bearing * scale;
             Rect {

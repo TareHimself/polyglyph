@@ -1,6 +1,6 @@
 use polyglyph::{
-    Distance, FitOptions, Font, FontPack, HorizontalAlign, Lang, OutlineWidth, Resolution,
-    SizeRange, Tolerance, VerticalAlign,
+    Direction, Distance, FitOptions, Font, FontPack, HorizontalAlign, Lang, OutlineWidth,
+    Resolution, SizeRange, Tolerance, VerticalAlign,
 };
 
 pub const FONT: &[u8] = include_bytes!("../fonts/ComicNeue-Regular.ttf");
@@ -27,5 +27,6 @@ pub fn options(smallest: f32, largest: f32) -> FitOptions {
         vertical: VerticalAlign::Center,
         horizontal: HorizontalAlign::Center,
         hyphenate: Some(Lang::English),
+        direction: Direction::LeftToRight,
     }
 }

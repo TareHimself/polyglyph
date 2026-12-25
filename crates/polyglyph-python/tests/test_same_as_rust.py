@@ -23,7 +23,7 @@ def described(layouts: list[pg.Layout]) -> list[list[str]]:
             lines.append(line.text.split())
             for glyph in line.glyphs:
                 position = [str(np.float32(glyph.x)), str(np.float32(glyph.y))]
-                lines.append([str(glyph.font), str(glyph.id), *position])
+                lines.append([str(glyph.font), str(glyph.id), *position, str(glyph.turned)])
     return lines
 
 
@@ -41,6 +41,7 @@ def test_fit_gives_the_layouts_of_rust(rust: Path) -> None:
     layouts = [pg.fit(a.region, a.text, a.font, a.options) for a in reference_page()]
     hourglass = reference_page()[2]
     at_top = pg.FitOptions(min_size=5, max_size=60, vertical="top")
+    assert any(glyph.turned for line in layouts[3].lines for glyph in line.glyphs)
     assert layouts[2].size < pg.fit(hourglass.region, hourglass.text, hourglass.font, at_top).size
     expected = (rust / "rgb.layouts").read_text(encoding="utf-8").splitlines()
     assert len(expected) > 60
@@ -51,7 +52,7 @@ def test_draw_fills_the_arrays_with_the_pixels_of_rust(rust: Path) -> None:
     for name, channels in [("rgb", 3), ("rgba", 4)]:
         text, mask = views(channels)
         layouts = pg.draw(pg.Canvas(text, mask), reference_page()).check()
-        assert len(layouts) == 4
+        assert len(layouts) == 5
         assert text.any() and mask.any()
         assert text.tobytes() == (rust / f"{name}.text").read_bytes()
         assert mask.tobytes() == (rust / f"{name}.mask").read_bytes()

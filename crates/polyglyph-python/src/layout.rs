@@ -30,12 +30,14 @@ pub struct Glyph {
     id: u32,
     x: f32,
     y: f32,
+    /// A quarter turn clockwise around the origin.
+    turned: bool,
 }
 
 /// Finds the largest font size at which `text` fits in `region`, and places every letter.
 ///
-/// With `vertical="center"`, it is the largest size that fits close to the middle. If no size does, it
-/// is the largest that fits anywhere.
+/// With `vertical="center"`, or `horizontal="center"` for columns, it is the largest size that fits close
+/// to the middle. If no size does, it is the largest that fits anywhere.
 #[pyfunction]
 #[expect(
     clippy::needless_pass_by_value,
@@ -84,6 +86,7 @@ impl Line {
             id: glyph.id,
             x: glyph.x,
             y: glyph.y,
+            turned: glyph.turned,
         });
         Ok(Self {
             text: line.text,

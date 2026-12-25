@@ -11,6 +11,7 @@ text = np.zeros((90, 90, 4), np.uint8)
 canvas = pg.Canvas(text, np.zeros((90, 90), np.uint8), pool=pg.ThreadPool(2))
 font = pg.Font.from_bytes(Path("comic.ttf").read_bytes())
 options = pg.FitOptions(min_size=14, max_size=42, outline=8, vertical="top", hyphenate="en")
+columns = pg.FitOptions(min_size=5, max_size=9, direction="columns", column_align="separate")
 colors = pg.Colors(text=(0, 0, 0), outline=(255, 255, 255))
 region = pg.Region.from_polygon([(0, 0), (80, 0), (80, 80.5)])
 pack = pg.FontPack(font, [font])
@@ -20,6 +21,7 @@ for area, result in zip(areas, pg.draw(canvas, areas)):
     match result:
         case pg.Layout():
             size: float = result.size
+            turned: list[bool] = [glyph.turned for line in result.lines for glyph in line.glyphs]
             fonts: list[int] = [glyph.font for line in result.lines for glyph in line.glyphs]
         case pg.DrawError():
             print(area.text, result.reason == "outside_canvas", result.missing_glyphs)
@@ -29,6 +31,7 @@ COMPILED_PART = "polyglyph.polyglyph"
 WRONG = {
     "pg.FitOptions(min_size=5)": "call-arg",
     'pg.FitOptions(min_size=5, max_size=9, vertical="middle")': "arg-type",
+    'pg.FitOptions(min_size=5, max_size=9, direction="down")': "arg-type",
     "pg.Canvas(np.zeros((9, 9, 3)), np.zeros((9, 9), np.uint8))": "arg-type",
     "pg.draw(canvas, [])[0].size": "union-attr",
     "pg.draw(canvas, ['text'])": "list-item",

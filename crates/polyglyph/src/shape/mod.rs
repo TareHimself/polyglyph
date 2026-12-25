@@ -1,10 +1,13 @@
 mod breaks;
+mod column;
 mod contours;
 mod coverage;
 mod letters;
 mod pack;
+mod posture;
 mod run;
 mod segments;
+mod shaper;
 mod words;
 
 use std::error::Error;
@@ -13,6 +16,7 @@ use std::fmt;
 pub use hypher::Lang;
 pub use pack::FontPack;
 pub(crate) use run::{Ink, Run};
+pub(crate) use shaper::LineFlow;
 pub(crate) use words::{Part, Position, Words};
 
 /// A font that text can be measured and drawn with.

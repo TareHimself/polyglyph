@@ -1,24 +1,24 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::ops::Range;
 use std::rc::Rc;
 
 use hypher::Lang;
 
 use super::breaks::break_points;
-use super::pack::{Stretch, joined};
+use super::pack::{Stretch, cut, joined};
+use super::posture::{Piece, cut_pieces};
 use super::segments::segments;
+use super::shaper::{LineFlow, Shaper};
 use super::{FontPack, Ink, Run};
 
 /// The words of a text, with every word and piece measured at most once.
 ///
 /// Text without spaces counts as several words where a line can break without a hyphen.
 pub(crate) struct Words<'a> {
-    fonts: &'a FontPack,
-    outline: f32,
+    shaper: Shaper<'a>,
     all: Vec<Word<'a>>,
     space: Run,
-    pieces: RefCell<HashMap<(Part, Ending), Rc<Run>>>,
+    runs_of_parts: RefCell<HashMap<(Part, Ending), Rc<Run>>>,
 }
 
 /// How a piece is written when its word goes on after it.
@@ -34,6 +34,7 @@ struct Word<'a> {
     /// Where a part may start or end: the start of the word, its break points and its end.
     stops: Vec<usize>,
     stretches: Vec<Stretch>,
+    pieces: Vec<Piece>,
     whole: Rc<Run>,
 }
 
@@ -77,7 +78,9 @@ impl<'a> Words<'a> {
         fonts: &'a FontPack,
         outline: f32,
         hyphenate: Option<Lang>,
+        flow: LineFlow,
     ) -> Self {
+        let shaper = Shaper::new(text, fonts, outline, flow);
         let all = text
             .split_whitespace()
             .flat_map(|text| {
@@ -85,23 +88,24 @@ impl<'a> Words<'a> {
                 segments(text).into_iter().map(move |segment| {
                     let stretches = cut(&stretches, &segment);
                     let text = &text[segment.clone()];
+                    let pieces = shaper.pieces(text);
                     let breaks = hyphenate.map_or_else(Vec::new, |lang| break_points(text, lang));
                     Word {
                         text,
                         space_before: segment.start == 0,
                         stops: [vec![0], breaks, vec![text.len()]].concat(),
-                        whole: Rc::new(Run::new(fonts, text, &stretches, outline)),
+                        whole: Rc::new(shaper.run(text, &stretches, &pieces)),
                         stretches,
+                        pieces,
                     }
                 })
             })
             .collect();
         Self {
-            fonts,
-            outline,
             all,
-            space: symbol_run(fonts, " ", outline),
-            pieces: RefCell::default(),
+            space: shaper.symbol(" "),
+            shaper,
+            runs_of_parts: RefCell::default(),
         }
     }
 
@@ -115,7 +119,7 @@ impl<'a> Words<'a> {
 
     pub(crate) fn missing_glyphs(&self) -> Vec<char> {
         let can_split = self.all.iter().any(|word| word.stops.len() > 2);
-        let hyphen = can_split.then(|| symbol_run(self.fonts, "-", self.outline));
+        let hyphen = can_split.then(|| self.shaper.symbol("-"));
         let has_space = self.all.iter().skip(1).any(|word| word.space_before);
         let space = has_space.then_some(&self.space);
         let mut missing: Vec<char> = self
@@ -131,12 +135,11 @@ impl<'a> Words<'a> {
         missing
     }
 
-    /// The tallest line height of the fonts that the words use.
+    /// From one line to the next, as a share of the font size.
     pub(crate) fn line_height(&self) -> f32 {
         let stretches = self.all.iter().flat_map(|word| &word.stretches);
-        stretches
-            .map(|stretch| self.fonts.font(stretch.font).line_height())
-            .fold(0.0, f32::max)
+        self.shaper
+            .line_height(stretches.map(|stretch| stretch.font))
     }
 
     /// Whether the text has white space right before `at`.
@@ -231,14 +234,16 @@ impl<'a> Words<'a> {
         if part.from == 0 && part.to == word.stops.len() - 1 {
             return Rc::clone(&word.whole);
         }
-        let mut pieces = self.pieces.borrow_mut();
-        let run = pieces.entry((part, ending)).or_insert_with(|| {
+        let mut runs = self.runs_of_parts.borrow_mut();
+        let run = runs.entry((part, ending)).or_insert_with(|| {
             let text = match ending {
                 Ending::Hyphen => self.text(part),
                 Ending::Open => self.letters(part).to_owned(),
             };
             let stretches = self.stretches(part, text.len());
-            Rc::new(Run::new(self.fonts, &text, &stretches, self.outline))
+            let range = word.stops[part.from]..word.stops[part.to];
+            let pieces = cut_pieces(&word.pieces, &range, text.len());
+            Rc::new(self.shaper.run(&text, &stretches, &pieces))
         });
         Rc::clone(run)
     }
@@ -253,7 +258,7 @@ impl<'a> Words<'a> {
             && letters_end < text_len
         {
             stretches.push(Stretch {
-                font: self.fonts.font_for_hyphen_after(last.font),
+                font: self.shaper.fonts.font_for_hyphen_after(last.font),
                 range: letters_end..text_len,
             });
         }
@@ -276,25 +281,4 @@ impl<'a> Words<'a> {
         let word = &self.all[part.word];
         &word.text[word.stops[part.from]..word.stops[part.to]]
     }
-}
-
-/// The stretches inside `range`, counted from its start.
-fn cut(stretches: &[Stretch], range: &Range<usize>) -> Vec<Stretch> {
-    stretches
-        .iter()
-        .filter(|stretch| stretch.range.start < range.end && stretch.range.end > range.start)
-        .map(|stretch| Stretch {
-            font: stretch.font,
-            range: stretch.range.start.max(range.start) - range.start
-                ..stretch.range.end.min(range.end) - range.start,
-        })
-        .collect()
-}
-
-fn symbol_run(fonts: &FontPack, symbol: &str, outline: f32) -> Run {
-    let stretch = Stretch {
-        font: fonts.font_for(symbol),
-        range: 0..symbol.len(),
-    };
-    Run::new(fonts, symbol, &[stretch], outline)
 }

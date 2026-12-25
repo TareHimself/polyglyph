@@ -113,6 +113,19 @@ impl Outline {
         })
     }
 
+    /// Every point (x, y) becomes (y, -x).
+    pub(super) fn turned_left(&self) -> Self {
+        let turned = |(x, y): Point| (y, -x);
+        let edges = self.edges.iter();
+        Self {
+            edges: edges
+                .map(|edge| Edge::new(turned(edge.upper), turned(edge.lower)))
+                .collect(),
+            left_top: (self.left_top.1, -self.right_bottom.0),
+            right_bottom: (self.right_bottom.1, -self.left_top.0),
+        }
+    }
+
     /// The scale that makes the longest side `resolution` cells long.
     pub(super) fn cell_scale(&self, resolution: f32) -> CellScale {
         CellScale::new(self.left_top, resolution / self.longest_side())

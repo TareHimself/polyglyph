@@ -107,6 +107,22 @@ pub(super) fn joined(stretches: impl IntoIterator<Item = Stretch>) -> Vec<Stretc
     all
 }
 
+/// The stretches inside `range`, counted from its start.
+pub(super) fn cut(stretches: &[Stretch], range: &Range<usize>) -> Vec<Stretch> {
+    let inside = stretches.iter().filter_map(|stretch| {
+        let font = stretch.font;
+        shared(&stretch.range, range).map(|range| Stretch { font, range })
+    });
+    inside.collect()
+}
+
+/// The part of `text` that is inside `range`, counted from the start of `range`.
+pub(super) fn shared(text: &Range<usize>, range: &Range<usize>) -> Option<Range<usize>> {
+    let start = text.start.max(range.start);
+    let end = text.end.min(range.end);
+    (start < end).then(|| start - range.start..end - range.start)
+}
+
 /// Letters beside each other share a font. Every symbol, digit and punctuation mark is on its own.
 fn kept_together(word: &str) -> Vec<Range<usize>> {
     let mut groups: Vec<Range<usize>> = Vec::new();

@@ -1,5 +1,6 @@
 use polyglyph::{
-    Distance, HorizontalAlign, Lang, OutlineWidth, Resolution, SizeRange, Tolerance, VerticalAlign,
+    ColumnAlign, Direction, Distance, HorizontalAlign, Lang, OutlineWidth, Resolution, SizeRange,
+    Tolerance, VerticalAlign,
 };
 use pyo3::prelude::*;
 
@@ -18,10 +19,12 @@ impl FitOptions {
         signature = (
             *, min_size, max_size, tolerance=Number(2.0), resolution=WholeNumber::Fits(256),
             line_gap=Number(0.0), inset=Number(0.0), outline=Number(0.0),
-            vertical="center", horizontal="center", hyphenate=None
+            vertical="center", horizontal="center", hyphenate=None,
+            direction="left_to_right", column_align=None
         ),
         text_signature = "(*, min_size, max_size, tolerance=2.0, resolution=256, line_gap=0.0, \
-            inset=0.0, outline=0.0, vertical='center', horizontal='center', hyphenate=None)"
+            inset=0.0, outline=0.0, vertical='center', horizontal='center', hyphenate=None, \
+            direction='left_to_right', column_align=None)"
     )]
     #[expect(
         clippy::too_many_arguments,
@@ -38,6 +41,8 @@ impl FitOptions {
         vertical: &str,
         horizontal: &str,
         hyphenate: Option<&str>,
+        direction: &str,
+        column_align: Option<&str>,
     ) -> PyResult<Self> {
         let cells = resolution.within("a number of cells from 64 to 4096")?;
         let inner = polyglyph::FitOptions {
@@ -50,6 +55,7 @@ impl FitOptions {
             vertical: vertical_align(vertical)?,
             horizontal: horizontal_align(horizontal)?,
             hyphenate: hyphenate.map(language).transpose()?,
+            direction: text_direction(direction, column_align)?,
         };
         Ok(Self { inner })
     }
@@ -77,6 +83,31 @@ fn horizontal_align(name: &str) -> PyResult<HorizontalAlign> {
         "end" => Ok(HorizontalAlign::End),
         _ => Err(refused(format!(
             "horizontal has to be \"start\", \"center\" or \"end\", not {name:?}"
+        ))),
+    }
+}
+
+fn text_direction(name: &str, align: Option<&str>) -> PyResult<Direction> {
+    match (name, align) {
+        ("left_to_right", None) => Ok(Direction::LeftToRight),
+        ("left_to_right", Some(_)) => {
+            Err(refused("column_align is only for direction=\"columns\""))
+        }
+        ("columns", align) => align
+            .map_or(Ok(ColumnAlign::default()), column_align)
+            .map(Direction::Columns),
+        _ => Err(refused(format!(
+            "direction has to be \"left_to_right\" or \"columns\", not {name:?}"
+        ))),
+    }
+}
+
+fn column_align(name: &str) -> PyResult<ColumnAlign> {
+    match name {
+        "same_height" => Ok(ColumnAlign::SameHeight),
+        "separate" => Ok(ColumnAlign::Separate),
+        _ => Err(refused(format!(
+            "column_align has to be \"same_height\" or \"separate\", not {name:?}"
         ))),
     }
 }
