@@ -35,7 +35,7 @@ fn earliest_start(words: &Words, end: Position, widest: f32) -> Position {
         let Some(longer) = whole else {
             return start;
         };
-        tail = longer.after_space(words.space_advance());
+        tail = longer.after_space(words.space_before(start));
     }
     start
 }

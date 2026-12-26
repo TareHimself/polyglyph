@@ -6,12 +6,17 @@ use std::path::Path;
 use std::{env, fs};
 
 use polyglyph::{
-    Canvas, Colors, Distance, FitOptions, Font, FontPack, HorizontalAlign, Lang, Layout,
-    OutlineWidth, Pixels, Region, Resolution, SizeRange, TextArea, Tolerance, VerticalAlign, draw,
+    Canvas, Colors, ColumnAlign, Direction, Distance, FitOptions, Font, FontPack, HorizontalAlign,
+    Lang, Layout, OutlineWidth, Pixels, Region, Resolution, SizeRange, TextArea, Tolerance,
+    VerticalAlign, draw,
 };
 
 const WIDTH: u32 = 300;
 const HEIGHT: u32 = 200;
+const SPEECH: &str = "I never thought we would meet again";
+const WORDS: &str = "Extraordinary misunderstandings";
+const COLUMNS: &str = "第12話「OK、待って！？」と彼は言った。";
+const MIXED: &str = "Hello được Привет 안녕 ♥";
 
 fn main() -> Result<(), Box<dyn Error>> {
     let folder = env::args().nth(1).ok_or("give a folder")?;
@@ -33,16 +38,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             outline: colors[1],
         },
     };
-    let (speech, words) = (
-        "I never thought we would meet again",
-        "Extraordinary misunderstandings",
-    );
-    let mixed = "Hello được Привет 안녕 ♥";
+    let (tall, japanese) = (tall()?, japanese()?);
     let areas = [
-        area(&ellipse, speech, &font, plain, [[10, 20, 30], [0, 0, 0]]),
+        area(&ellipse, SPEECH, &font, plain, [[10, 20, 30], [0, 0, 0]]),
         area(
             &diamond,
-            words,
+            WORDS,
             &font,
             detailed,
             [[200, 30, 40], [255, 240, 120]],
@@ -54,7 +55,14 @@ fn main() -> Result<(), Box<dyn Error>> {
             plain,
             [[40, 90, 160], [0, 0, 0]],
         ),
-        area(&middle, mixed, &pack, plain, [[90, 40, 120], [0, 0, 0]]),
+        area(
+            &tall,
+            COLUMNS,
+            &japanese,
+            in_columns()?,
+            [[20, 90, 60], [0, 0, 0]],
+        ),
+        area(&middle, MIXED, &pack, plain, [[90, 40, 120], [0, 0, 0]]),
     ];
     write_page(folder, &areas)
 }
@@ -82,6 +90,16 @@ fn pack(main: Font) -> Result<FontPack, Box<dyn Error>> {
         Font::from_bytes(vietnamese.as_slice(), 0)?,
     ];
     Ok(FontPack::new(main, fallbacks))
+}
+
+fn japanese() -> Result<FontPack, Box<dyn Error>> {
+    let bytes = include_bytes!("../../polyglyph/tests/fonts/NotoSansJP-Cut.ttf");
+    Ok(FontPack::from(Font::from_bytes(bytes.as_slice(), 0)?))
+}
+
+fn tall() -> Result<Region, Box<dyn Error>> {
+    let corners = [(190.0, 5.0), (290.0, 5.0), (290.0, 195.0), (190.0, 195.0)];
+    Ok(Region::from_polygon(&corners)?)
 }
 
 fn middle() -> Result<Region, Box<dyn Error>> {
@@ -129,6 +147,14 @@ fn plain_options() -> Result<FitOptions, Box<dyn Error>> {
         vertical: VerticalAlign::Center,
         horizontal: HorizontalAlign::Center,
         hyphenate: None,
+        direction: Direction::LeftToRight,
+    })
+}
+
+fn in_columns() -> Result<FitOptions, Box<dyn Error>> {
+    Ok(FitOptions {
+        direction: Direction::Columns(ColumnAlign::SameHeight),
+        ..plain_options()?
     })
 }
 
@@ -143,6 +169,7 @@ fn detailed_options() -> Result<FitOptions, Box<dyn Error>> {
         vertical: VerticalAlign::Bottom,
         horizontal: HorizontalAlign::End,
         hyphenate: Some(Lang::English),
+        direction: Direction::LeftToRight,
     })
 }
 
@@ -153,7 +180,11 @@ fn described(layouts: &[Layout]) -> Result<String, Box<dyn Error>> {
         for line in &layout.lines {
             writeln!(lines, "{}", line.text)?;
             for glyph in &line.glyphs {
-                writeln!(lines, "{} {} {} {}", glyph.font, glyph.id, glyph.x, glyph.y)?;
+                writeln!(
+                    lines,
+                    "{} {} {} {} {}",
+                    glyph.font, glyph.id, glyph.x, glyph.y, glyph.turned
+                )?;
             }
         }
     }

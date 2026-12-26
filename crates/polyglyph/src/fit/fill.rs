@@ -148,7 +148,8 @@ impl Choices<'_> {
             let last = line.parts.pop()?.part;
             let next = if let Some(shorter) = self.words.shorter_piece(last) {
                 let run = self.words.run(shorter);
-                let placed = line.next_part(shorter, &run, self.words.space_advance());
+                let space = self.words.space_before(shorter.start());
+                let placed = line.next_part(shorter, &run, space);
                 line.parts.push(placed);
                 self.words.after(shorter)?
             } else {
@@ -172,7 +173,8 @@ fn next_step(
     size: f32,
 ) -> Step {
     let place = |line: &FilledLine, part: Part| {
-        let placed = line.next_part(part, &words.run(part), words.space_advance());
+        let space = words.space_before(part.start());
+        let placed = line.next_part(part, &words.run(part), space);
         (placed.line_width() * size <= line.bar.width() + ROUNDING).then_some(placed)
     };
     if let Some(placed) = place(line, part) {

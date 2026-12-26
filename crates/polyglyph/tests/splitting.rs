@@ -3,7 +3,7 @@ mod common;
 mod letters;
 mod tables;
 
-use blocks::{block_options, blocks};
+use blocks::{SIZE, block_options, blocks};
 use common::{FONT, font, options};
 use letters::{around, letter_boxes, texts};
 use polyglyph::{FitOptions, Font, FontPack, Layout, Region, SizeHit, fit};
@@ -67,7 +67,7 @@ fn a_word_moves_down_when_a_narrow_line_would_stay_empty() {
     let region = blocks(&[wide, width_of("AM"), wide]);
     let whole_words = FitOptions {
         hyphenate: None,
-        ..block_options()
+        ..block_options(SIZE)
     };
     let layout = fit(&region, "I AM UNBELIEVABLE", &font(), &whole_words).unwrap();
     assert_eq!(layout.size_hit, SizeHit::Max);
@@ -78,7 +78,7 @@ fn a_word_moves_down_when_a_narrow_line_would_stay_empty() {
 fn a_piece_gets_shorter_when_the_rest_would_not_fit_below() {
     let wide = width_of("UNBELIEV-");
     let region = blocks(&[wide, width_of("BE-"), wide]);
-    let layout = fit(&region, "UNBELIEVABLE", &font(), &block_options()).unwrap();
+    let layout = fit(&region, "UNBELIEVABLE", &font(), &block_options(SIZE)).unwrap();
     assert_eq!(layout.size_hit, SizeHit::Max);
     assert_eq!(texts(&layout), ["UN-", "BE-", "LIEVABLE"]);
 }
@@ -96,7 +96,7 @@ fn font_with_a_wide_hyphen() -> FontPack {
 fn a_word_fits_whole_where_a_piece_with_a_wide_hyphen_would_not() {
     let region = blocks(&[width_of("WONDERFUL"); 2]);
     let font = font_with_a_wide_hyphen();
-    let layout = fit(&region, "WONDERFUL DAY", &font, &block_options()).unwrap();
+    let layout = fit(&region, "WONDERFUL DAY", &font, &block_options(SIZE)).unwrap();
     assert_eq!(layout.size_hit, SizeHit::Max);
     assert_eq!(texts(&layout), ["WONDERFUL", "DAY"]);
 }

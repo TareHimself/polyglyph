@@ -1,4 +1,4 @@
-//! Shapes made of blocks on top of each other, each with room for one line at size 20.
+//! Shapes made of blocks on top of each other, each with room for one line.
 
 use crate::common::options;
 use polyglyph::{FitOptions, Region, Resolution};
@@ -10,6 +10,10 @@ const CELLS: u16 = 512;
 
 /// A thin spike makes the longest side as many units as there are cells, so a cell is one unit.
 pub fn blocks(widths: &[f32]) -> Region {
+    Region::from_polygon(&corners(widths)).unwrap()
+}
+
+pub fn corners(widths: &[f32]) -> Vec<(f32, f32)> {
     let mut corners = vec![(0.0, 0.0)];
     let mut top = 0.0;
     for &width in widths {
@@ -19,12 +23,12 @@ pub fn blocks(widths: &[f32]) -> Region {
     }
     let tip = f32::from(CELLS);
     corners.extend([(1.0, top), (1.0, tip), (0.0, tip)]);
-    Region::from_polygon(&corners).unwrap()
+    corners
 }
 
-pub fn block_options() -> FitOptions {
+pub fn block_options(size: f32) -> FitOptions {
     FitOptions {
         resolution: Resolution::new(CELLS).unwrap(),
-        ..options(SIZE / 2.0, SIZE)
+        ..options(size / 2.0, size)
     }
 }

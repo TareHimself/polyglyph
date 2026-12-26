@@ -1,18 +1,20 @@
 use harfrust::font::metrics::GlyphExtents;
-use harfrust::{Buffer, ClusterLevel, GlyphId, ShapeError, ShapeOptions, ShaperFont};
+use harfrust::{
+    Buffer, ClusterLevel, Direction, Feature, GlyphId, ShapeError, ShapeOptions, ShaperFont,
+};
 
 use super::FontPack;
 use super::pack::Stretch;
 
 const MISSING_GLYPH: u32 = 0;
 
-/// A shaped piece of text. All distances are a share of the font size, with y pointing down.
+/// A shaped piece of text. x points along the line. All distances are a share of the font size, with y pointing down.
 #[derive(Debug)]
 pub(crate) struct Run {
     pub(crate) glyphs: Vec<PlacedGlyph>,
     pub(crate) advance: f32,
     pub(crate) ink: Option<Ink>,
-    missing: Vec<char>,
+    pub(super) missing: Vec<char>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -21,6 +23,8 @@ pub(crate) struct PlacedGlyph {
     pub(crate) id: u32,
     pub(crate) x: f32,
     pub(crate) y: f32,
+    /// A quarter turn clockwise on the page.
+    pub(crate) turned: bool,
 }
 
 /// The box around the drawn part of the letters and their outline, measured from the start of the baseline.
@@ -33,6 +37,16 @@ pub(crate) struct Ink {
 }
 
 impl Ink {
+    /// Measured from the origin of the glyph.
+    pub(super) fn of(extents: &GlyphExtents<f32>, em: f32) -> Self {
+        Self {
+            left: extents.x_bearing / em,
+            right: (extents.x_bearing + extents.width) / em,
+            top: -extents.y_bearing / em,
+            bottom: (extents.height - extents.y_bearing) / em,
+        }
+    }
+
     pub(crate) fn union(self, other: Self) -> Self {
         Self {
             left: self.left.min(other.left),
@@ -59,24 +73,47 @@ impl Ink {
         }
     }
 
+    pub(super) fn moved_down(self, distance: f32) -> Self {
+        Self {
+            top: self.top + distance,
+            bottom: self.bottom + distance,
+            ..self
+        }
+    }
+
     pub(crate) fn height(self) -> f32 {
         self.bottom - self.top
     }
 }
 
 impl Run {
-    pub(super) fn new(fonts: &FontPack, text: &str, stretches: &[Stretch], outline: f32) -> Self {
-        let mut run = Self {
-            glyphs: Vec::with_capacity(text.len()),
+    pub(super) fn empty() -> Self {
+        Self {
+            glyphs: Vec::new(),
             advance: 0.0,
             ink: None,
             missing: Vec::new(),
-        };
+        }
+    }
+
+    pub(super) fn in_row(fonts: &FontPack, text: &str, stretches: &[Stretch]) -> Self {
+        let mut run = Self::empty();
         for stretch in stretches {
             run.add(fonts, stretch.font, &text[stretch.range.clone()]);
         }
-        run.ink = run.ink.map(|ink| ink.grown(outline));
         run
+    }
+
+    pub(super) fn with_outline(self, outline: f32) -> Self {
+        Self {
+            ink: self.ink.map(|ink| ink.grown(outline)),
+            ..self
+        }
+    }
+
+    pub(super) fn push(&mut self, glyph: PlacedGlyph, ink: Option<Ink>) {
+        self.ink = self.ink.into_iter().chain(ink).reduce(Ink::union);
+        self.glyphs.push(glyph);
     }
 
     fn add(&mut self, fonts: &FontPack, font: usize, text: &str) {
@@ -90,6 +127,7 @@ impl Run {
                 id: info.glyph_id,
                 x: self.advance + font_units(position.x_offset) / em,
                 y: -font_units(position.y_offset) / em,
+                turned: false,
             };
             let ink = ink_extents(face, info.glyph_id).map(|extents| Ink {
                 left: glyph.x + extents.x_bearing / em,
@@ -97,9 +135,8 @@ impl Run {
                 top: glyph.y - extents.y_bearing / em,
                 bottom: glyph.y + (extents.height - extents.y_bearing) / em,
             });
-            self.ink = self.ink.into_iter().chain(ink).reduce(Ink::union);
+            self.push(glyph, ink);
             self.advance += font_units(position.x_advance) / em;
-            self.glyphs.push(glyph);
         }
     }
 
@@ -115,12 +152,33 @@ pub(super) fn ink_extents(face: &harfrust::Font, glyph: u32) -> Option<GlyphExte
         .filter(|extents| extents.width > 0.0 && extents.height > 0.0)
 }
 
+/// In the direction that the letters are read in.
 pub(super) fn shape_text(face: &harfrust::Font, text: &str) -> Result<Buffer, ShapeError> {
+    shape(face, text, Buffer::new(), &[])
+}
+
+pub(super) fn shape_with(
+    face: &harfrust::Font,
+    text: &str,
+    direction: Direction,
+    features: &[Feature],
+) -> Result<Buffer, ShapeError> {
     let mut buffer = Buffer::new();
+    buffer.set_direction(direction);
+    shape(face, text, buffer, features)
+}
+
+fn shape(
+    face: &harfrust::Font,
+    text: &str,
+    mut buffer: Buffer,
+    features: &[Feature],
+) -> Result<Buffer, ShapeError> {
     buffer.set_cluster_level(ClusterLevel::MonotoneCharacters);
     buffer.push_str(text);
     buffer.guess_segment_properties();
-    harfrust::shape(&ShaperFont::new(face), &mut buffer, ShapeOptions::new())?;
+    let options = ShapeOptions::new().features(features);
+    harfrust::shape(&ShaperFont::new(face), &mut buffer, options)?;
     Ok(buffer)
 }
 
@@ -140,6 +198,6 @@ pub(super) fn missing_chars(shaped: &Buffer, text: &str) -> Vec<char> {
     clippy::cast_precision_loss,
     reason = "font units in one word are far below 2^24, where f32 is still exact"
 )]
-fn font_units(value: i32) -> f32 {
+pub(super) fn font_units(value: i32) -> f32 {
     value as f32
 }
