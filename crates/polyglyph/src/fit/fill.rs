@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use super::reach::latest_starts;
 use crate::region::{ROUNDING, Span};
-use crate::shape::{Ink, Part, Position, Run, Words};
+use crate::shape::{Growth, LineMeasure, Part, Position, Words};
 
 /// The words of one line. Distances are a share of the font size.
 pub(super) struct FilledLine {
@@ -10,13 +10,10 @@ pub(super) struct FilledLine {
     pub(super) parts: Vec<PlacedPart>,
 }
 
-#[derive(Clone, Copy)]
 pub(super) struct PlacedPart {
     pub(super) part: Part,
-    pub(super) x: f32,
     /// What the line measures up to and including this part.
-    ink: Option<Ink>,
-    pen: f32,
+    line: LineMeasure,
 }
 
 impl FilledLine {
@@ -27,31 +24,25 @@ impl FilledLine {
 
     /// From the first drawn edge to the last, without the blank space beside the letters.
     pub(super) fn width(&self) -> f32 {
-        self.parts.last().map_or(0.0, PlacedPart::line_width)
+        self.parts.last().map_or(0.0, |last| last.line.width())
     }
 
     pub(super) fn left(&self) -> f32 {
-        let ink = self.parts.last().and_then(|last| last.ink);
-        ink.map_or(0.0, |ink| ink.left)
+        self.parts.last().map_or(0.0, |last| last.line.left())
     }
 
-    fn next_part(&self, part: Part, run: &Run, space: f32) -> PlacedPart {
-        let last = self.parts.last();
-        let x = last.map_or(0.0, |last| last.pen + space);
-        let line_ink = last.and_then(|last| last.ink);
-        let ink = run.ink.map(|ink| ink.moved_right(x));
-        PlacedPart {
-            part,
-            x,
-            ink: line_ink.into_iter().chain(ink).reduce(Ink::union),
-            pen: x + run.advance,
+    fn next_part(&self, words: &Words, part: Part) -> PlacedPart {
+        let mut line = LineMeasure::empty(Growth::AtEnd);
+        if let Some(last) = self.parts.last() {
+            line = last.line.clone();
+            if let Some((level, space)) = words.space_before(part.start()) {
+                line.add(level, space);
+            }
         }
-    }
-}
-
-impl PlacedPart {
-    fn line_width(&self) -> f32 {
-        self.ink.map_or(0.0, |ink| ink.right - ink.left)
+        for piece in &words.run(part).parts {
+            line.add(piece.level, piece.measure());
+        }
+        PlacedPart { part, line }
     }
 }
 
@@ -90,9 +81,10 @@ pub(super) fn fill(words: &Words, bars: &[Span], size: f32) -> Option<Vec<Filled
                 continue;
             }
             Step::Split(placed) => {
+                let next = words.after(placed.part)?;
                 line.parts.push(placed);
                 choices.done.push(line);
-                Some(choices.continue_with(words.after(placed.part)?)?)
+                Some(choices.continue_with(next)?)
             }
             Step::MoveOn => {
                 choices.done.push(line);
@@ -147,9 +139,7 @@ impl Choices<'_> {
             let line = self.done.last_mut()?;
             let last = line.parts.pop()?.part;
             let next = if let Some(shorter) = self.words.shorter_piece(last) {
-                let run = self.words.run(shorter);
-                let space = self.words.space_before(shorter.start());
-                let placed = line.next_part(shorter, &run, space);
+                let placed = line.next_part(self.words, shorter);
                 line.parts.push(placed);
                 self.words.after(shorter)?
             } else {
@@ -173,9 +163,8 @@ fn next_step(
     size: f32,
 ) -> Step {
     let place = |line: &FilledLine, part: Part| {
-        let space = words.space_before(part.start());
-        let placed = line.next_part(part, &words.run(part), space);
-        (placed.line_width() * size <= line.bar.width() + ROUNDING).then_some(placed)
+        let placed = line.next_part(words, part);
+        (placed.line.width() * size <= line.bar.width() + ROUNDING).then_some(placed)
     };
     if let Some(placed) = place(line, part) {
         return Step::Place(placed);

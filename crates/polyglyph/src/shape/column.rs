@@ -5,9 +5,10 @@ use super::letters::letters;
 use super::pack::{Stretch, cut};
 use super::posture::{Piece, Posture};
 use super::run::{
-    Ink, PlacedGlyph, font_units, ink_extents, missing_chars, shape_text, shape_with,
+    InText, Ink, PlacedGlyph, RunPart, direction, font_units, ink_extents, missing_chars, shape_in,
+    shape_with,
 };
-use super::{Font, FontPack, Run};
+use super::{Font, FontPack, Level};
 
 const VERTICAL_FORMS: Feature = Feature {
     tag: Tag::new(b"vert"),
@@ -25,9 +26,9 @@ const HALF_CELL: f32 = CELL / 2.0;
 /// is a row of a page that is turned a quarter to the left.
 ///
 /// The middle of the column is at y = 0, and every upright letter has a cell as long as the font size.
-pub(super) struct ColumnRun<'a> {
+pub(super) struct ColumnPart<'a> {
     fonts: &'a FontPack,
-    run: Run,
+    part: RunPart,
 }
 
 /// How a font sets letters in a column. All distances are a share of the font size.
@@ -47,60 +48,59 @@ struct InCell {
     y: f32,
 }
 
-impl<'a> ColumnRun<'a> {
+impl<'a> ColumnPart<'a> {
     /// `pieces` come from the whole word, so a part of a word looks as it does in the word.
     pub(super) fn shaped(
         fonts: &'a FontPack,
-        text: &str,
+        letters: &InText,
         stretches: &[Stretch],
         pieces: &[Piece],
-    ) -> Run {
-        let mut column = Self::empty(fonts);
+        level: Level,
+    ) -> RunPart {
+        let part = RunPart::empty(level);
+        let mut column = Self { fonts, part };
         for Piece { posture, range } in pieces {
-            column.add_piece(*posture, &text[range.clone()], &cut(stretches, range));
+            column.add_piece(*posture, &letters.part(range), &cut(stretches, range));
         }
         column.finish()
     }
 
-    fn add_piece(&mut self, posture: Posture, text: &str, stretches: &[Stretch]) {
+    fn add_piece(&mut self, posture: Posture, piece: &InText, stretches: &[Stretch]) {
         if posture == Posture::SideBySide
-            && let Some((font, narrow)) = narrow_pair(self.fonts, text, stretches)
+            && let Some((font, narrow)) = narrow_pair(self.fonts, piece.letters(), stretches)
         {
             self.add_cell(&ColumnFont::new(self.fonts, font), &narrow);
             return;
         }
         for stretch in stretches {
             let font = ColumnFont::new(self.fonts, stretch.font);
-            let text = &text[stretch.range.clone()];
+            let piece = piece.part(&stretch.range);
+            let text = piece.letters();
             match posture {
                 Posture::Upright | Posture::SideBySide => self.add_upright(&font, text),
-                Posture::Turned => self.add_turned(&font, text),
-                Posture::VerticalForm => self.add_vertical_form(&font, text),
+                Posture::Turned => self.add_turned(&font, &piece),
+                Posture::VerticalForm => self.add_vertical_form(&font, &piece),
             }
         }
     }
 
-    fn empty(fonts: &'a FontPack) -> Self {
-        let run = Run::empty();
-        Self { fonts, run }
-    }
-
     /// Starts the run at the cell of its first letter, so that a flat letter such as 一 keeps its place
     /// at the top of a column.
-    fn finish(mut self) -> Run {
-        if let Some(ink) = &mut self.run.ink {
+    fn finish(mut self) -> RunPart {
+        if let Some(ink) = &mut self.part.ink {
             ink.left = ink.left.min(0.0);
         }
-        self.run
+        self.part
     }
 
-    fn add_vertical_form(&mut self, font: &ColumnFont, text: &str) {
+    fn add_vertical_form(&mut self, font: &ColumnFont, piece: &InText) {
+        let text = piece.letters();
         for at in letters(text) {
-            let letter = &text[at];
+            let letter = &text[at.clone()];
             if font.has_vertical_form(letter) {
                 self.add_upright(font, letter);
             } else {
-                self.add_turned(font, letter);
+                self.add_turned(font, &piece.part(&at));
             }
         }
     }
@@ -118,21 +118,21 @@ impl<'a> ColumnRun<'a> {
     /// Places letters where the font says.
     fn add_down(&mut self, font: &ColumnFont, text: &str) {
         let shaped = font.shaped(text, Direction::TopToBottom);
-        self.run.missing.extend(missing_chars(&shaped, text));
+        self.part.missing.extend(missing_chars(&shaped, text));
         for (info, position) in shaped.glyph_infos().iter().zip(shaped.glyph_positions()) {
             let place = InCell {
                 x: font_units(position.x_offset) / font.em,
                 y: -font_units(position.y_offset) / font.em - HALF_CELL,
             };
             self.push_upright(font, info, text, place);
-            self.run.advance -= font_units(position.y_advance) / font.em;
+            self.part.advance -= font_units(position.y_advance) / font.em;
         }
     }
 
     /// Puts `text` in the middle of one cell.
     fn add_cell(&mut self, font: &ColumnFont, text: &str) {
         let shaped = font.shaped_for_cell(text);
-        self.run.missing.extend(missing_chars(&shaped, text));
+        self.part.missing.extend(missing_chars(&shaped, text));
         let advances = shaped.glyph_positions().iter().map(|at| at.x_advance);
         let mut pen = -font_units(advances.sum()) / font.em / 2.0;
         for (info, position) in shaped.glyph_infos().iter().zip(shaped.glyph_positions()) {
@@ -143,20 +143,20 @@ impl<'a> ColumnRun<'a> {
             self.push_upright(font, info, text, place);
             pen += font_units(position.x_advance) / font.em;
         }
-        self.run.advance += CELL;
+        self.part.advance += CELL;
     }
 
-    fn add_turned(&mut self, font: &ColumnFont, text: &str) {
-        let shaped = shape_text(&font.font.face, text);
-        let shaped = shaped.expect("the font shaped text when it was loaded");
-        self.run.missing.extend(missing_chars(&shaped, text));
+    fn add_turned(&mut self, font: &ColumnFont, piece: &InText) {
+        let shaped = shape_in(&font.font.face, piece, direction(self.part.level));
+        let missing = missing_chars(&shaped, piece.letters());
+        self.part.missing.extend(missing);
         for (info, position) in shaped.glyph_infos().iter().zip(shaped.glyph_positions()) {
-            let x = self.run.advance + font_units(position.x_offset) / font.em;
+            let x = self.part.advance + font_units(position.x_offset) / font.em;
             let y = font.middle - font_units(position.y_offset) / font.em;
             let ink = font.ink(info.glyph_id);
             let ink = ink.map(|ink| ink.moved_right(x).moved_down(y));
             self.push(font, info.glyph_id, (x, y), true, ink);
-            self.run.advance += font_units(position.x_advance) / font.em;
+            self.part.advance += font_units(position.x_advance) / font.em;
         }
     }
 
@@ -165,7 +165,7 @@ impl<'a> ColumnRun<'a> {
         let id = info.glyph_id;
         let letter = text[info.cluster as usize..].chars().next();
         let place = letter.map_or(place, |letter| font.moved_in_cell(letter, id, place));
-        let x = self.run.advance + HALF_CELL + place.y;
+        let x = self.part.advance + HALF_CELL + place.y;
         let y = -place.x;
         let ink = font.ink(id).map(|ink| Ink {
             left: x + ink.top,
@@ -184,7 +184,7 @@ impl<'a> ColumnRun<'a> {
             y: at.1,
             turned,
         };
-        self.run.push(glyph, ink);
+        self.part.push(glyph, ink);
     }
 }
 

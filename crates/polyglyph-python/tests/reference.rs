@@ -16,6 +16,7 @@ const HEIGHT: u32 = 200;
 const SPEECH: &str = "I never thought we would meet again";
 const WORDS: &str = "Extraordinary misunderstandings";
 const COLUMNS: &str = "第12話「OK、待って！？」と彼は言った。";
+const FROM_THE_RIGHT: &str = "שלום John! مرحبا (12:30)";
 const MIXED: &str = "Hello được Привет 안녕 ♥";
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -28,17 +29,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (font, pack) = (FontPack::from(main.clone()), pack(main)?);
     let (ellipse, diamond, hourglass, middle) = (ellipse()?, diamond()?, hourglass()?, middle()?);
     let (plain, detailed) = (plain_options()?, detailed_options()?);
-    let area = |region, text, font, options, colors: [[u8; 3]; 2]| TextArea {
-        region,
-        text,
-        font,
-        options,
-        colors: Colors {
-            text: colors[0],
-            outline: colors[1],
-        },
-    };
     let (tall, japanese) = (tall()?, japanese()?);
+    let (low, hebrew) = (low()?, hebrew()?);
     let areas = [
         area(&ellipse, SPEECH, &font, plain, [[10, 20, 30], [0, 0, 0]]),
         area(
@@ -62,9 +54,35 @@ fn main() -> Result<(), Box<dyn Error>> {
             in_columns()?,
             [[20, 90, 60], [0, 0, 0]],
         ),
+        area(
+            &low,
+            FROM_THE_RIGHT,
+            &hebrew,
+            from_the_right()?,
+            [[150, 60, 10], [0, 0, 0]],
+        ),
         area(&middle, MIXED, &pack, plain, [[90, 40, 120], [0, 0, 0]]),
     ];
     write_page(folder, &areas)
+}
+
+fn area<'a>(
+    region: &'a Region,
+    text: &'a str,
+    font: &'a FontPack,
+    options: FitOptions,
+    [text_color, outline]: [[u8; 3]; 2],
+) -> TextArea<'a> {
+    TextArea {
+        region,
+        text,
+        font,
+        options,
+        colors: Colors {
+            text: text_color,
+            outline,
+        },
+    }
 }
 
 fn write_page(folder: &Path, areas: &[TextArea]) -> Result<(), Box<dyn Error>> {
@@ -95,6 +113,20 @@ fn pack(main: Font) -> Result<FontPack, Box<dyn Error>> {
 fn japanese() -> Result<FontPack, Box<dyn Error>> {
     let bytes = include_bytes!("../../polyglyph/tests/fonts/NotoSansJP-Cut.ttf");
     Ok(FontPack::from(Font::from_bytes(bytes.as_slice(), 0)?))
+}
+
+fn hebrew() -> Result<FontPack, Box<dyn Error>> {
+    let hebrew = include_bytes!("../../polyglyph/tests/fonts/NotoSansHebrew-Cut.ttf");
+    let arabic = include_bytes!("../../polyglyph/tests/fonts/NotoSansArabic-Cut.ttf");
+    Ok(FontPack::new(
+        Font::from_bytes(hebrew.as_slice(), 0)?,
+        [Font::from_bytes(arabic.as_slice(), 0)?],
+    ))
+}
+
+fn low() -> Result<Region, Box<dyn Error>> {
+    let corners = [(5.0, 140.0), (125.0, 140.0), (125.0, 198.0), (5.0, 198.0)];
+    Ok(Region::from_polygon(&corners)?)
 }
 
 fn tall() -> Result<Region, Box<dyn Error>> {
@@ -154,6 +186,14 @@ fn plain_options() -> Result<FitOptions, Box<dyn Error>> {
 fn in_columns() -> Result<FitOptions, Box<dyn Error>> {
     Ok(FitOptions {
         direction: Direction::Columns(ColumnAlign::SameHeight),
+        ..plain_options()?
+    })
+}
+
+fn from_the_right() -> Result<FitOptions, Box<dyn Error>> {
+    Ok(FitOptions {
+        horizontal: HorizontalAlign::Start,
+        direction: Direction::RightToLeft,
         ..plain_options()?
     })
 }

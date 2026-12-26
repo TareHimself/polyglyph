@@ -90,14 +90,15 @@ fn horizontal_align(name: &str) -> PyResult<HorizontalAlign> {
 fn text_direction(name: &str, align: Option<&str>) -> PyResult<Direction> {
     match (name, align) {
         ("left_to_right", None) => Ok(Direction::LeftToRight),
-        ("left_to_right", Some(_)) => {
+        ("right_to_left", None) => Ok(Direction::RightToLeft),
+        ("left_to_right" | "right_to_left", Some(_)) => {
             Err(refused("column_align is only for direction=\"columns\""))
         }
         ("columns", align) => align
             .map_or(Ok(ColumnAlign::default()), column_align)
             .map(Direction::Columns),
         _ => Err(refused(format!(
-            "direction has to be \"left_to_right\" or \"columns\", not {name:?}"
+            "direction has to be \"left_to_right\", \"right_to_left\" or \"columns\", not {name:?}"
         ))),
     }
 }

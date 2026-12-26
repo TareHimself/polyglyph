@@ -1,9 +1,11 @@
 #![cfg(feature = "render")]
 
+mod blank;
 mod common;
 mod letters;
 mod tables;
 
+use blank::with_blank;
 use common::{FONT, font, options, pack};
 use letters::{Rect, around, letter_boxes, texts};
 use polyglyph::{
@@ -131,24 +133,17 @@ fn a_symbol_changes_font_without_the_word_beside_it() {
     assert_eq!(with_emoji_style[..4], [0, 0, 0, 1]);
 }
 
-fn with_blank(font: &'static [u8], letter: char) -> Vec<u8> {
-    let mut bytes = font.to_vec();
-    let start = curves_of(font, letter);
-    bytes[start..start + 10].fill(0);
-    bytes
-}
-
 #[test]
 fn a_letter_with_unusable_curves_comes_from_a_fallback() {
     let mut bytes = FONT.to_vec();
-    let first_contour_end = curves_of(FONT, 'Q') + 10;
+    let first_contour_end = curves_of(FONT, glyph_id(FONT, 'Q')) + 10;
     bytes[first_contour_end..first_contour_end + 2].fill(0xFF);
     assert_eq!(fonts_of("QUIET", &pack(&[&bytes, FONT])), [1; 5]);
 }
 
 #[test]
 fn a_letter_that_is_blank_in_the_main_font_comes_from_a_fallback() {
-    let bytes = with_blank(KOREAN, '♥');
+    let bytes = with_blank(KOREAN, &[glyph_id(KOREAN, '♥')]);
     let with_fallback = pack(&[&bytes, KOREAN]);
     assert_eq!(fonts_of("사랑♥", &with_fallback), [0, 0, 1]);
 
@@ -157,7 +152,10 @@ fn a_letter_that_is_blank_in_the_main_font_comes_from_a_fallback() {
     assert!(results[0].is_ok());
     assert!(mask.contains(&255));
 
-    let accent_needs_fallback = pack(&[&with_blank(VIETNAMESE, 'ê'), VIETNAMESE]);
+    let accent_needs_fallback = pack(&[
+        &with_blank(VIETNAMESE, &[glyph_id(VIETNAMESE, 'ê')]),
+        VIETNAMESE,
+    ]);
     assert_eq!(fonts_of("ê", &accent_needs_fallback), [1]);
     assert_eq!(fonts_of("e\u{302}", &accent_needs_fallback), [1]);
 

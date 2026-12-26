@@ -49,6 +49,24 @@ let options = FitOptions {
 - Marks such as 。 and 「 use the vertical form of the font. If it has none, they are moved or turned to look like one.
 - `glyph.turned` says which glyphs you have to turn a quarter clockwise around their origin when you draw them yourself.
 
+## Arabic and Hebrew
+
+![Arabic and Hebrew text in speech bubbles, with English names and numbers inside](docs/right-to-left.png)
+
+```rust
+let options = FitOptions {
+    direction: Direction::RightToLeft,
+    ..options
+};
+```
+
+- `HorizontalAlign::Start` is then the right side, where reading starts.
+- English words and numbers inside the text are read from left to right, also inside one word, as in `ל-John`.
+- Polyglyph does not guess the direction. A Hebrew quote in a text with `Direction::LeftToRight` is in the right order, but marks at the end of a line stay at the right.
+- The order follows the Unicode rules, as in browsers. After an Arabic word, `50%` is drawn as `%50` and `555-1234` as `1234-555`. An invisible left-to-right mark (U+200E) before the number keeps its order.
+- `line.text` is in reading order. `line.glyphs` go from left to right.
+- In columns, Arabic and Hebrew words are turned, so they are read from the bottom up. Marks between them stand as they do beside Japanese letters.
+
 ## Several fonts
 
 A `FontPack` is a main font with fallback fonts, in the order to try them. One pack can cover many languages.
@@ -113,6 +131,8 @@ page = page * (1 - share) + text[..., :3] * share
 
 For columns, use `pg.FitOptions(..., direction="columns")`, with `column_align="separate"` to place each column on its own.
 
+For Arabic and Hebrew, use `direction="right_to_left"`.
+
 For several fonts, pass `pg.FontPack(main, [first_fallback, second_fallback])` in place of the font.
 
 `results` holds a `Layout` or a `DrawError` for each text. Call `results.check()` to get the layouts, or one `TextsNotDrawn` that lists every text that was not drawn. `pg.fit` gives the layout without drawing.
@@ -121,7 +141,8 @@ Other Python threads run during `fit` and `draw`. Do not touch the arrays of a c
 
 ## Limits
 
-- Text runs from left to right, or in columns from right to left. Arabic and Hebrew words come out in the wrong order.
+- Columns go from right to left. Mongolian columns, which go from left to right, are not possible.
+- Arabic and Hebrew words are never split, and Arabic letters are not stretched to fill a line.
 - Lines break at spaces. With `hyphenate`, they also break between syllables and after hyphens inside words.
 - Japanese and Chinese lines also break between letters, but not before marks such as 。 and 」 or after 「. A break can be in the middle of a word. Thai text without spaces stays on one line.
 - Line breaks in the text count as spaces.
@@ -158,4 +179,4 @@ uv run --locked --project crates/polyglyph-python python scripts/story.py crates
 
 Use Polyglyph under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), whichever you prefer. Contributions come under both.
 
-The test fonts have their own license, the SIL Open Font License: [Comic Neue](crates/polyglyph/tests/fonts/OFL-ComicNeue.txt), [Noto Sans](crates/polyglyph/tests/fonts/OFL-NotoSans.txt), [Noto Sans KR](crates/polyglyph/tests/fonts/OFL-NotoSansKR.txt) and [Noto Sans JP](crates/polyglyph/tests/fonts/OFL-NotoSansJP.txt). The three Noto fonts are cut down to the letters that the tests use.
+The test fonts have their own license, the SIL Open Font License: [Comic Neue](crates/polyglyph/tests/fonts/OFL-ComicNeue.txt), [Noto Sans](crates/polyglyph/tests/fonts/OFL-NotoSans.txt), [Noto Sans KR](crates/polyglyph/tests/fonts/OFL-NotoSansKR.txt), [Noto Sans JP](crates/polyglyph/tests/fonts/OFL-NotoSansJP.txt), [Noto Sans Arabic](crates/polyglyph/tests/fonts/OFL-NotoSansArabic.txt) and [Noto Sans Hebrew](crates/polyglyph/tests/fonts/OFL-NotoSansHebrew.txt). The five Noto fonts are cut down to the letters that the tests use.

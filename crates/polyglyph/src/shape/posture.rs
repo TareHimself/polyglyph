@@ -1,7 +1,7 @@
 use std::ops::Range;
 
-use icu_properties::CodePointMapData;
-use icu_properties::props::VerticalOrientation;
+use icu_properties::props::{BidiClass, BidiMirrored, VerticalOrientation};
+use icu_properties::{CodePointMapData, CodePointSetData};
 
 use super::letters::{base, letters};
 use super::pack::shared;
@@ -36,6 +36,8 @@ enum Kind {
     /// A turned symbol that is not part of a word, such as … or “.
     TurnedAlone,
     Letter,
+    /// It never stands, not even alone.
+    RightToLeftLetter,
     Digit,
     /// Turned together with the letters and digits beside it, such as % or -.
     Joiner,
@@ -58,6 +60,7 @@ impl Kind {
             _ => {}
         }
         match CodePointMapData::<VerticalOrientation>::new().get(base) {
+            VerticalOrientation::Rotated if is_right_to_left(base) => Self::RightToLeftLetter,
             VerticalOrientation::Rotated if base.is_alphabetic() => Self::Letter,
             VerticalOrientation::Rotated if joins_words(base) => Self::Joiner,
             VerticalOrientation::Rotated => Self::TurnedAlone,
@@ -70,9 +73,18 @@ impl Kind {
         matches!(self, Self::NarrowMark | Self::WideMark)
     }
 
-    fn is_in_word(self) -> bool {
-        matches!(self, Self::Letter | Self::Digit | Self::Joiner)
+    fn is_letter(self) -> bool {
+        matches!(self, Self::Letter | Self::RightToLeftLetter)
     }
+
+    fn is_in_word(self) -> bool {
+        self.is_letter() || matches!(self, Self::Digit | Self::Joiner)
+    }
+}
+
+fn is_right_to_left(letter: char) -> bool {
+    let class = CodePointMapData::<BidiClass>::new().get(letter);
+    matches!(class, BidiClass::RightToLeft | BidiClass::ArabicLetter)
 }
 
 /// Latin-1 symbols, hyphens and currency signs.
@@ -88,9 +100,9 @@ pub(super) fn is_all_turned(text: &str) -> bool {
             .map(|at| (Kind::of(&text[at.clone()]), at))
     };
     let stands = |(kind, at): (Kind, Range<usize>)| {
-        kind != Kind::Letter && base(&text[at]).is_some_and(char::is_alphabetic)
+        !kind.is_letter() && base(&text[at]).is_some_and(char::is_alphabetic)
     };
-    kinds().any(|(kind, _)| kind == Kind::Letter) && !kinds().any(stands)
+    kinds().any(|(kind, _)| kind.is_letter()) && !kinds().any(stands)
 }
 
 /// Splits `word` into pieces that are set the same way, from its start to its end.
@@ -132,6 +144,34 @@ pub(super) fn cut_pieces(pieces: &[Piece], range: &Range<usize>, text_len: usize
     inside
 }
 
+/// Pieces of `text` that are read from right to left, in the order they are seen from the top.
+pub(super) fn from_right_to_left(pieces: &[Piece], text: &str) -> Vec<Piece> {
+    let seen = pieces.iter().rev().flat_map(|piece| match piece.posture {
+        Posture::Turned | Posture::SideBySide => vec![piece.clone()],
+        Posture::Upright | Posture::VerticalForm => letters_from_right_to_left(piece, text),
+    });
+    seen.collect()
+}
+
+/// Every letter of `piece` in a piece of its own. A bracket is turned, because only turned letters are
+/// mirrored when they are shaped.
+fn letters_from_right_to_left(piece: &Piece, text: &str) -> Vec<Piece> {
+    let start = piece.range.start;
+    let letters = letters(&text[piece.range.clone()]).into_iter().rev();
+    letters
+        .map(|at| {
+            let range = start + at.start..start + at.end;
+            let is_mirrored = |char| CodePointSetData::new::<BidiMirrored>().contains(char);
+            let posture = if base(&text[range.clone()]).is_some_and(is_mirrored) {
+                Posture::Turned
+            } else {
+                piece.posture
+            };
+            Piece { posture, range }
+        })
+        .collect()
+}
+
 /// The posture of the first letters, and how many share it.
 fn next_piece(letters: &[(Kind, Range<usize>)]) -> Option<(Posture, usize)> {
     let count_while = |is_right: fn(Kind) -> bool| {
@@ -147,7 +187,7 @@ fn next_piece(letters: &[(Kind, Range<usize>)]) -> Option<(Posture, usize)> {
             CELL_LETTERS => (Posture::SideBySide, CELL_LETTERS),
             count => (Posture::Upright, count),
         },
-        Kind::Letter | Kind::Digit | Kind::Joiner => {
+        Kind::Letter | Kind::RightToLeftLetter | Kind::Digit | Kind::Joiner => {
             let with_marks = count_while(|kind| kind.is_in_word() || kind == Kind::NarrowMark);
             word_piece(&letters[..with_marks])
         }
@@ -160,7 +200,7 @@ fn word_piece(letters: &[(Kind, Range<usize>)]) -> (Posture, usize) {
     let word = &letters[..=last.unwrap_or(0)];
     let all_are = |wanted: Kind| word.iter().all(|&(kind, _)| kind == wanted);
     match word.len() {
-        1 if !all_are(Kind::Joiner) => (Posture::Upright, 1),
+        1 if all_are(Kind::Letter) || all_are(Kind::Digit) => (Posture::Upright, 1),
         CELL_LETTERS if all_are(Kind::Digit) => (Posture::SideBySide, CELL_LETTERS),
         count if all_are(Kind::Joiner) => (Posture::Turned, count),
         _ => (Posture::Turned, letters.len()),
@@ -231,6 +271,33 @@ mod tests {
             &[(VerticalForm, "“"), (Turned, "OK"), (VerticalForm, "”")],
         );
         assert_pieces("、。っ", &[(Upright, "、。っ")]);
+    }
+
+    #[test]
+    fn arabic_and_hebrew_letters_never_stand() {
+        assert_pieces("א", &[(Turned, "א")]);
+        assert_pieces("ب!", &[(Turned, "ب!")]);
+        assert_pieces("א、ב", &[(Turned, "א"), (Upright, "、"), (Turned, "ב")]);
+        assert!(is_all_turned("א 5"));
+    }
+
+    #[test]
+    fn marks_between_hebrew_words_keep_their_posture_in_the_opposite_order() {
+        let word = "א、♥“「!?ב";
+        let seen: Vec<_> = from_right_to_left(&pieces(word), word)
+            .into_iter()
+            .map(|piece| (piece.posture, word[piece.range].to_owned()))
+            .collect();
+        let expected = [
+            (Turned, "ב"),
+            (SideBySide, "!?"),
+            (Turned, "「"),
+            (VerticalForm, "“"),
+            (Upright, "♥"),
+            (Upright, "、"),
+            (Turned, "א"),
+        ];
+        assert_eq!(seen, expected.map(|(posture, text)| (posture, text.into())));
     }
 
     #[test]

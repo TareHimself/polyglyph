@@ -1,8 +1,8 @@
 //! Where a TrueType font keeps the curves of a letter, for tests that change the bytes of a font.
 
 /// The start of the glyph: 2 bytes for its contours, 8 for its box, and then the contour ends.
-pub fn curves_of(font: &'static [u8], letter: char) -> usize {
-    let index = usize::try_from(glyph_id(font, letter)).unwrap();
+pub fn curves_of(font: &'static [u8], glyph: u32) -> usize {
+    let index = usize::try_from(glyph).unwrap();
     let has_short_offsets = short(font, table(font, b"head") + 50) == 0;
     let offset = if has_short_offsets {
         2 * usize::from(short(font, table(font, b"loca") + 2 * index))

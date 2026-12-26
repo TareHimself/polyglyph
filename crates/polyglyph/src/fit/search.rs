@@ -7,7 +7,7 @@ use super::{
 use crate::region::{
     CellScale, FreeRows, ROUNDING, Span, cell_index, cells_covering, cells_within, coordinate,
 };
-use crate::shape::{Ink, Words};
+use crate::shape::{Ink, Level, PlacedGlyph, Words, reorder_visual};
 
 /// How far the middle of the text may be from the middle of the region, as a share of the font size.
 const CLOSE_TO_MIDDLE: f32 = 0.5;
@@ -23,6 +23,13 @@ pub(super) struct Search<'a> {
     pub(super) line_height: f32,
     pub(super) options: &'a FitOptions,
     pub(super) aligns: RowAligns,
+}
+
+/// A word or a space of a line, or a part of a word with one level.
+struct LinePiece {
+    level: Level,
+    glyphs: Vec<PlacedGlyph>,
+    advance: f32,
 }
 
 /// Where the lines go at one size: the first one starts at `top`, each next one `step` lower.
@@ -150,9 +157,9 @@ impl Search<'_> {
         let bars = self.bars(stack);
         let lines = match self.options.direction {
             Direction::Columns(ColumnAlign::SameHeight) => self.fill_evenly(&bars, stack.size),
-            Direction::LeftToRight | Direction::Columns(ColumnAlign::Separate) => {
-                fill(self.words, &bars, stack.size)
-            }
+            Direction::LeftToRight
+            | Direction::RightToLeft
+            | Direction::Columns(ColumnAlign::Separate) => fill(self.words, &bars, stack.size),
         }?;
         Some(Attempt { stack, lines })
     }
@@ -202,7 +209,9 @@ impl Search<'_> {
     fn place(&self, line: &FilledLine, baseline: f32, size: f32, longest: f32) -> Line {
         let width = match self.options.direction {
             Direction::Columns(ColumnAlign::SameHeight) => longest,
-            Direction::LeftToRight | Direction::Columns(ColumnAlign::Separate) => line.width(),
+            Direction::LeftToRight
+            | Direction::RightToLeft
+            | Direction::Columns(ColumnAlign::Separate) => line.width(),
         };
         let spare = line.bar.width() - width * size;
         let shift = match self.aligns.in_row {
@@ -211,36 +220,60 @@ impl Search<'_> {
             HorizontalAlign::End => spare,
         };
         let origin = line.bar.left + shift - line.left() * size;
-        let glyphs = line.parts.iter().flat_map(|placed| {
-            let run = self.words.run(placed.part);
-            let glyphs: Vec<Glyph> = run
-                .glyphs
-                .iter()
-                .map(|glyph| {
-                    let x = origin + (placed.x + glyph.x) * size;
-                    let y = baseline + glyph.y * size;
-                    let (x, y) = self.point_on_page((x, y));
-                    Glyph {
-                        font: glyph.font,
-                        id: glyph.id,
-                        x,
-                        y,
-                        turned: glyph.turned,
-                    }
-                })
-                .collect();
-            glyphs
-        });
+        let pieces = self.pieces_of(line);
+        let levels: Vec<Level> = pieces.iter().map(|piece| piece.level).collect();
+        let mut pen = 0.0;
+        let mut glyphs = Vec::new();
+        for index in reorder_visual(&levels) {
+            let piece = &pieces[index];
+            glyphs.extend(piece.glyphs.iter().map(|glyph| {
+                let x = origin + (pen + glyph.x) * size;
+                let y = baseline + glyph.y * size;
+                let (x, y) = self.point_on_page((x, y));
+                Glyph {
+                    font: glyph.font,
+                    id: glyph.id,
+                    x,
+                    y,
+                    turned: glyph.turned,
+                }
+            }));
+            pen += piece.advance;
+        }
         Line {
             text: self.text_of(line),
-            glyphs: glyphs.collect(),
+            glyphs,
         }
+    }
+
+    fn pieces_of(&self, line: &FilledLine) -> Vec<LinePiece> {
+        let mut pieces = Vec::new();
+        for (index, placed) in line.parts.iter().enumerate() {
+            let space = self.words.space_before(placed.part.start());
+            if index > 0
+                && let Some((level, space)) = space
+            {
+                pieces.push(LinePiece {
+                    level,
+                    glyphs: Vec::new(),
+                    advance: space.advance,
+                });
+            }
+            for part in &self.words.run(placed.part).parts {
+                pieces.push(LinePiece {
+                    level: part.level,
+                    glyphs: part.glyphs.clone(),
+                    advance: part.advance,
+                });
+            }
+        }
+        pieces
     }
 
     fn point_on_page(&self, in_cells: (f32, f32)) -> (f32, f32) {
         let (x, y) = self.scale.point_from_cells(in_cells);
         match self.options.direction {
-            Direction::LeftToRight => (x, y),
+            Direction::LeftToRight | Direction::RightToLeft => (x, y),
             Direction::Columns(_) => (-y, x),
         }
     }
@@ -248,7 +281,7 @@ impl Search<'_> {
     fn text_of(&self, line: &FilledLine) -> String {
         let mut text = String::new();
         for placed in &line.parts {
-            if !text.is_empty() && self.words.has_space_before(placed.part.start()) {
+            if !text.is_empty() && self.words.space_before(placed.part.start()).is_some() {
                 text.push(' ');
             }
             text += &self.words.text(placed.part);

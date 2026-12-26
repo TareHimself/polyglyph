@@ -79,13 +79,14 @@ class FitOptions:
         vertical: Literal["top", "center", "bottom"] = "center",
         horizontal: Literal["start", "center", "end"] = "center",
         hyphenate: str | None = None,
-        direction: Literal["left_to_right", "columns"] = "left_to_right",
+        direction: Literal["left_to_right", "right_to_left", "columns"] = "left_to_right",
         column_align: Literal["same_height", "separate"] | None = None,
     ) -> FitOptions:
-        """`direction="columns"` runs from top to bottom, with the first column at the right.
+        """`direction="right_to_left"` is for Arabic and Hebrew. `horizontal="start"` is then the right side.
 
-        Columns start at the same height, or `column_align="separate"` places each one on its own.
-        `horizontal="start"` is then the right side.
+        `direction="columns"` runs from top to bottom, with the first column at the right. Columns start at
+        the same height, or `column_align="separate"` places each one on its own. `horizontal="start"` is
+        then the right side.
         """
 
 @final

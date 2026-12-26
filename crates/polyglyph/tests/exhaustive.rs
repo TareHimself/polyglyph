@@ -8,19 +8,24 @@ use std::collections::HashMap;
 
 use blocks::{SIZE, block_options, blocks, corners};
 use common::{FONT, font, options, pack};
+use icu_properties::CodePointMapData;
+use icu_properties::props::BidiClass;
 use letters::{Rect, around, letter_boxes, texts};
 use polyglyph::{
     ColumnAlign, Direction, Distance, FitOptions, FontPack, HorizontalAlign, Region, SizeHit,
     VerticalAlign, fit,
 };
+use unicode_bidi::{Level, ParagraphBidiInfo};
 
 const JAPANESE: &[u8] = include_bytes!("fonts/NotoSansJP-Cut.ttf");
+const ARABIC: &[u8] = include_bytes!("fonts/NotoSansArabic-Cut.ttf");
+const HEBREW: &[u8] = include_bytes!("fonts/NotoSansHebrew-Cut.ttf");
 
 struct Text {
     /// The parts of every word that can be on different lines with a hyphen.
     words: Words,
     font: fn() -> FontPack,
-    font_file: &'static [u8],
+    font_files: &'static [&'static [u8]],
     size: f32,
     /// Makes a line of this font as tall as a block.
     line_gap: f32,
@@ -31,7 +36,7 @@ const fn english(words: Words) -> Text {
     Text {
         words,
         font,
-        font_file: FONT,
+        font_files: &[FONT],
         size: SIZE,
         line_gap: 2.0,
         direction: Direction::LeftToRight,
@@ -42,7 +47,7 @@ const fn japanese(words: Words) -> Text {
     Text {
         words,
         font: || pack(&[JAPANESE]),
-        font_file: JAPANESE,
+        font_files: &[JAPANESE],
         size: 15.0,
         line_gap: 3.0,
         direction: Direction::LeftToRight,
@@ -54,6 +59,17 @@ const fn in_columns(words: Words, align: ColumnAlign) -> Text {
         line_gap: 10.0,
         direction: Direction::Columns(align),
         ..japanese(words)
+    }
+}
+
+const fn both_ways(words: Words, direction: Direction) -> Text {
+    Text {
+        words,
+        font: || pack(&[ARABIC, HEBREW]),
+        font_files: &[ARABIC, HEBREW],
+        size: 10.0,
+        line_gap: 3.0,
+        direction,
     }
 }
 
@@ -121,6 +137,57 @@ const WITHOUT_SPACES: [Words; 6] = [
     ],
 ];
 
+const BOTH_WAYS: [Words; 6] = [
+    &[
+        &["مرحبا"],
+        &[" يا"],
+        &[" WON", "DER", "FUL"],
+        &[" صديقي"],
+        &[" 123"],
+        &[" اليوم!"],
+    ],
+    &[
+        &["שלום"],
+        &[" (UN", "BE", "LIEV", "ABLE)"],
+        &[" חבר"],
+        &[" 45%"],
+        &[" JOHN"],
+        &[" לך"],
+    ],
+    &[
+        &["قال"],
+        &[" UN", "BE", "LIEV", "ABLE"],
+        &[" NOW"],
+        &[" ثم"],
+        &[" ذهب؟"],
+    ],
+    &[
+        &["THE"],
+        &[" كتاب"],
+        &[" جديد"],
+        &[" IS"],
+        &[" WON", "DER", "FUL"],
+        &[" שלי"],
+    ],
+    &[
+        &["אבג"],
+        &[" 12"],
+        &[" 34"],
+        &[" WE"],
+        &[" בוא"],
+        &[" הנה"],
+        &[" 5,"],
+    ],
+    &[
+        &["١٢٣"],
+        &[" كم"],
+        &[" 77"],
+        &[" MEN"],
+        &[" הם"],
+        &[" \"UN", "BE", "LIEV", "ABLE\""],
+    ],
+];
+
 type Position = (usize, usize);
 
 struct Exhaustive<'a> {
@@ -139,34 +206,69 @@ impl Exhaustive<'_> {
             return width;
         }
         let width = match self.text.direction {
-            Direction::LeftToRight => self.width_of_row(text),
+            Direction::LeftToRight | Direction::RightToLeft => self.width_of_row(text),
             Direction::Columns(_) => self.height_of_column(text),
         };
         self.widths.insert(text.into(), width);
         width
     }
 
-    fn width_of_row(&self, text: &str) -> f32 {
+    fn width_of_row(&self, line: &str) -> f32 {
         let corners = [(0.0, 0.0), (900.0, 0.0), (900.0, 40.0), (0.0, 40.0)];
-        let drawn = self.drawn_in(&corners, text);
+        let drawn = self.drawn_in(&corners, &self.as_seen(line), Direction::LeftToRight);
         drawn.right - drawn.left
+    }
+
+    /// `line` for a row from left to right, with invisible marks around each part that keep the parts in
+    /// the order they are seen inside the whole text.
+    fn as_seen(&self, line: &str) -> String {
+        let base = match self.text.direction {
+            Direction::RightToLeft => Level::rtl(),
+            Direction::LeftToRight | Direction::Columns(_) => Level::ltr(),
+        };
+        let text = self.text.words.concat().concat();
+        let letters = match line.strip_suffix('-') {
+            Some(letters) if !text.contains(line) => letters,
+            _ => line,
+        };
+        let hyphen = &line[letters.len()..];
+        let start = text.find(letters).unwrap();
+        let classes = CodePointMapData::<BidiClass>::new();
+        let info = ParagraphBidiInfo::new_with_data_source(&classes, &text, Some(base));
+        if !info.has_rtl() {
+            return line.into();
+        }
+        let end = start + letters.len();
+        let (levels, parts) = info.visual_runs(start..end);
+        let isolated = parts.into_iter().map(|part| {
+            let mark = if levels[part.start].is_rtl() {
+                '\u{2067}'
+            } else {
+                '\u{2066}'
+            };
+            let hyphen = if part.end == end { hyphen } else { "" };
+            format!("{mark}{}{hyphen}\u{2069}", &text[part])
+        });
+        isolated.collect()
     }
 
     /// From the start of the first cell, which is at the top of the region.
     fn height_of_column(&self, text: &str) -> f32 {
         let corners = [(0.0, 0.0), (40.0, 0.0), (40.0, 900.0), (0.0, 900.0)];
-        self.drawn_in(&corners, text).bottom
+        self.drawn_in(&corners, text, self.text.direction).bottom
     }
 
-    fn drawn_in(&self, corners: &[(f32, f32)], text: &str) -> Rect {
+    fn drawn_in(&self, corners: &[(f32, f32)], text: &str, direction: Direction) -> Rect {
         let options = FitOptions {
             vertical: VerticalAlign::Top,
-            direction: self.text.direction,
+            direction,
             ..options(self.text.size, self.text.size)
         };
         let region = Region::from_polygon(corners).unwrap();
         let layout = fit(&region, text, &(self.text.font)(), &options).unwrap();
-        around(&letter_boxes(&layout, &[self.text.font_file]))
+        let mut letters = letter_boxes(&layout, self.text.font_files);
+        letters.retain(|letter| letter.left < letter.right);
+        around(&letters)
     }
 
     /// Whether the text fits on the lines from one of `bars` on.
@@ -176,9 +278,9 @@ impl Exhaustive<'_> {
                 let shared = bars[top..end].iter().copied().fold(f32::MAX, f32::min);
                 self.fits((0, 0), &vec![shared; end - top])
             }),
-            Direction::LeftToRight | Direction::Columns(ColumnAlign::Separate) => {
-                self.fits((0, 0), &bars[top..])
-            }
+            Direction::LeftToRight
+            | Direction::RightToLeft
+            | Direction::Columns(ColumnAlign::Separate) => self.fits((0, 0), &bars[top..]),
         })
     }
 
@@ -266,7 +368,7 @@ fn assert_agrees(exhaustive: &mut Exhaustive, widths: &[f32]) -> bool {
         .any(|bars| exhaustive.fits_somewhere(bars));
     let direction = exhaustive.text.direction;
     let region = match direction {
-        Direction::LeftToRight => blocks(widths),
+        Direction::LeftToRight | Direction::RightToLeft => blocks(widths),
         Direction::Columns(_) => blocks_side_by_side(widths),
     };
     let anywhere = FitOptions {
@@ -332,6 +434,13 @@ fn finds_columns_exactly_when_they_exist() {
     let [_, texts @ .., _] = WITHOUT_SPACES;
     for align in [ColumnAlign::SameHeight, ColumnAlign::Separate] {
         assert_finds_every_layout(&texts.map(|words| in_columns(words, align)), 50);
+    }
+}
+
+#[test]
+fn finds_a_layout_with_both_directions_exactly_when_one_exists() {
+    for direction in [Direction::LeftToRight, Direction::RightToLeft] {
+        assert_finds_every_layout(&BOTH_WAYS.map(|words| both_ways(words, direction)), 50);
     }
 }
 

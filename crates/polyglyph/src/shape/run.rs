@@ -1,20 +1,52 @@
+use std::ops::Range;
+
 use harfrust::font::metrics::GlyphExtents;
 use harfrust::{
     Buffer, ClusterLevel, Direction, Feature, GlyphId, ShapeError, ShapeOptions, ShaperFont,
 };
 
+use unicode_bidi::Level;
+
 use super::FontPack;
-use super::pack::Stretch;
+use super::measure::Measure;
 
 const MISSING_GLYPH: u32 = 0;
 
-/// A shaped piece of text. x points along the line. All distances are a share of the font size, with y pointing down.
+/// A shaped word, or a piece of one, as parts in the order they are read.
 #[derive(Debug)]
 pub(crate) struct Run {
+    pub(crate) parts: Vec<RunPart>,
+}
+
+/// Letters with one level. x points along the line. All distances are a share of the font size, with y
+/// pointing down.
+#[derive(Debug, Clone)]
+pub(crate) struct RunPart {
+    pub(crate) level: Level,
     pub(crate) glyphs: Vec<PlacedGlyph>,
     pub(crate) advance: f32,
     pub(crate) ink: Option<Ink>,
     pub(super) missing: Vec<char>,
+}
+
+/// A piece of a word. The letters around it can change how it looks.
+pub(super) struct InText<'a> {
+    pub(super) text: &'a str,
+    pub(super) range: Range<usize>,
+}
+
+impl<'a> InText<'a> {
+    /// `range` counts from the start of this piece.
+    pub(super) fn part(&self, range: &Range<usize>) -> Self {
+        Self {
+            text: self.text,
+            range: self.range.start + range.start..self.range.start + range.end,
+        }
+    }
+
+    pub(super) fn letters(&self) -> &'a str {
+        &self.text[self.range.clone()]
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -87,8 +119,22 @@ impl Ink {
 }
 
 impl Run {
-    pub(super) fn empty() -> Self {
+    pub(crate) fn ink(&self) -> Option<Ink> {
+        let inks = self.parts.iter().filter_map(|part| part.ink);
+        inks.reduce(Ink::union)
+    }
+
+    pub(super) fn missing(&self) -> impl Iterator<Item = char> {
+        self.parts
+            .iter()
+            .flat_map(|part| part.missing.iter().copied())
+    }
+}
+
+impl RunPart {
+    pub(super) fn empty(level: Level) -> Self {
         Self {
+            level,
             glyphs: Vec::new(),
             advance: 0.0,
             ink: None,
@@ -96,31 +142,27 @@ impl Run {
         }
     }
 
-    pub(super) fn in_row(fonts: &FontPack, text: &str, stretches: &[Stretch]) -> Self {
-        let mut run = Self::empty();
-        for stretch in stretches {
-            run.add(fonts, stretch.font, &text[stretch.range.clone()]);
-        }
-        run
+    pub(crate) fn measure(&self) -> Measure {
+        Measure::new(self.advance, self.ink)
     }
 
-    pub(super) fn with_outline(self, outline: f32) -> Self {
-        Self {
-            ink: self.ink.map(|ink| ink.grown(outline)),
-            ..self
-        }
+    pub(super) fn with_outline(mut self, outline: f32) -> Self {
+        self.ink = self.ink.map(|ink| ink.grown(outline));
+        self
     }
 
     pub(super) fn push(&mut self, glyph: PlacedGlyph, ink: Option<Ink>) {
-        self.ink = self.ink.into_iter().chain(ink).reduce(Ink::union);
+        let inks = self.ink.into_iter().chain(ink);
+        self.ink = inks.reduce(Ink::union);
         self.glyphs.push(glyph);
     }
 
-    fn add(&mut self, fonts: &FontPack, font: usize, text: &str) {
+    pub(super) fn add(&mut self, fonts: &FontPack, font: usize, letters: &InText) {
         let face = &fonts.font(font).face;
-        let shaped = shape_text(face, text).expect("the font shaped text when it was loaded");
+        let shaped = shape_in(face, letters, direction(self.level));
         let em = f32::from(face.units_per_em());
-        self.missing.extend(missing_chars(&shaped, text));
+        self.missing
+            .extend(missing_chars(&shaped, letters.letters()));
         for (info, position) in shaped.glyph_infos().iter().zip(shaped.glyph_positions()) {
             let glyph = PlacedGlyph {
                 font,
@@ -139,10 +181,24 @@ impl Run {
             self.advance += font_units(position.x_advance) / em;
         }
     }
+}
 
-    pub(super) fn missing(&self) -> &[char] {
-        &self.missing
+pub(super) fn direction(level: Level) -> Direction {
+    if level.is_rtl() {
+        Direction::RightToLeft
+    } else {
+        Direction::LeftToRight
     }
+}
+
+/// Letters that join, as in Arabic, also join the text around them.
+pub(super) fn shape_in(face: &harfrust::Font, letters: &InText, direction: Direction) -> Buffer {
+    let mut buffer = Buffer::new();
+    buffer.set_direction(direction);
+    buffer.set_pre_context(&letters.text[..letters.range.start]);
+    buffer.set_post_context(&letters.text[letters.range.end..]);
+    let shaped = shape(face, letters.letters(), buffer, &[]);
+    shaped.expect("the font shaped text when it was loaded")
 }
 
 /// The box around the drawn part of a glyph in font units, or `None` when nothing is drawn.
