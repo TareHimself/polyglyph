@@ -1,13 +1,26 @@
-use super::column::ColumnRun;
-use super::pack::Stretch;
-use super::posture::{Piece, Posture, is_all_turned, pieces};
+use super::column::ColumnPart;
+use super::order::Reading;
+use super::pack::{Stretch, cut};
+use super::posture::{Piece, Posture, cut_pieces, from_right_to_left, is_all_turned, pieces};
+use super::run::{InText, RunPart};
 use super::{FontPack, Run};
+use unicode_bidi::Level;
 
 /// Whether the lines of a text are rows or columns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LineFlow {
-    Rows,
+    /// Read from the side that the level says.
+    Rows(Level),
     Columns,
+}
+
+impl LineFlow {
+    pub(super) fn base_level(self) -> Level {
+        match self {
+            Self::Rows(level) => level,
+            Self::Columns => Level::ltr(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,7 +44,7 @@ pub(super) struct Shaper<'a> {
 impl<'a> Shaper<'a> {
     pub(super) fn new(text: &str, fonts: &'a FontPack, outline: f32, flow: LineFlow) -> Self {
         let setting = match flow {
-            LineFlow::Rows => Setting::Row,
+            LineFlow::Rows(_) => Setting::Row,
             LineFlow::Columns if is_all_turned(text) => Setting::TurnedColumn,
             LineFlow::Columns => Setting::Column,
         };
@@ -51,22 +64,69 @@ impl<'a> Shaper<'a> {
         }
     }
 
-    pub(super) fn run(&self, text: &str, stretches: &[Stretch], pieces: &[Piece]) -> Run {
-        let run = match self.setting {
-            Setting::Row => Run::in_row(self.fonts, text, stretches),
-            Setting::Column | Setting::TurnedColumn => {
-                ColumnRun::shaped(self.fonts, text, stretches, pieces)
-            }
+    pub(super) fn run(
+        &self,
+        text: &str,
+        stretches: &[Stretch],
+        pieces: &[Piece],
+        readings: &[Reading],
+    ) -> Run {
+        let parts = readings.iter().map(|reading| {
+            let part = self.part(text, stretches, pieces, reading);
+            part.with_outline(self.outline)
+        });
+        Run {
+            parts: parts.collect(),
+        }
+    }
+
+    fn part(
+        &self,
+        text: &str,
+        stretches: &[Stretch],
+        pieces: &[Piece],
+        reading: &Reading,
+    ) -> RunPart {
+        let Reading { level, range } = reading;
+        let mut stretches = cut(stretches, range);
+        if level.is_rtl() {
+            stretches.reverse();
+        }
+        let letters = InText {
+            text,
+            range: range.clone(),
         };
-        run.with_outline(self.outline)
+        match self.setting {
+            Setting::Row => {
+                let mut part = RunPart::empty(*level);
+                for stretch in stretches {
+                    part.add(self.fonts, stretch.font, &letters.part(&stretch.range));
+                }
+                part
+            }
+            Setting::Column | Setting::TurnedColumn => {
+                let mut pieces = cut_pieces(pieces, range, range.len());
+                if level.is_rtl() {
+                    pieces = from_right_to_left(&pieces, letters.letters());
+                }
+                ColumnPart::shaped(self.fonts, &letters, &stretches, &pieces, *level)
+            }
+        }
     }
 
     pub(super) fn symbol(&self, symbol: &str) -> Run {
+        let range = 0..symbol.len();
         let stretch = Stretch {
             font: self.fonts.font_for(symbol),
-            range: 0..symbol.len(),
+            range: range.clone(),
         };
-        self.run(symbol, &[stretch], &[turned(symbol)])
+        let level = Level::ltr();
+        self.run(
+            symbol,
+            &[stretch],
+            &[turned(symbol)],
+            &[Reading { level, range }],
+        )
     }
 
     /// From one line to the next, as a share of the font size. A column is as wide as one cell.

@@ -11,9 +11,12 @@ FONTS = ROOT / "crates/polyglyph/tests/fonts"
 FONT = (FONTS / "ComicNeue-Regular.ttf").read_bytes()
 KOREAN = (FONTS / "NotoSansKR-Cut.ttf").read_bytes()
 JAPANESE = (FONTS / "NotoSansJP-Cut.ttf").read_bytes()
+HEBREW = (FONTS / "NotoSansHebrew-Cut.ttf").read_bytes()
+ARABIC = (FONTS / "NotoSansArabic-Cut.ttf").read_bytes()
 VIETNAMESE = (FONTS / "NotoSans-Cut.ttf").read_bytes()
 MIXED = "Hello được Привет 안녕 ♥"
 COLUMNS = "第12話「OK、待って！？」と彼は言った。"
+FROM_THE_RIGHT = "שלום John! مرحبا (12:30)"
 WIDTH, HEIGHT = 300, 200
 BLACK = pg.Colors(text=(0, 0, 0), outline=(255, 255, 255))
 SPEECH = "I never thought we would meet again"
@@ -38,6 +41,10 @@ def area(text: str = SPEECH, **options: float) -> pg.TextArea:
 def pack() -> pg.FontPack:
     fallbacks = [pg.Font.from_bytes(data) for data in (KOREAN, VIETNAMESE)]
     return pg.FontPack(pg.Font.from_bytes(FONT), fallbacks)
+
+
+def right_to_left_pack() -> pg.FontPack:
+    return pg.FontPack(pg.Font.from_bytes(HEBREW), [pg.Font.from_bytes(ARABIC)])
 
 
 def reference_page() -> list[pg.TextArea]:
@@ -84,6 +91,13 @@ def reference_page() -> list[pg.TextArea]:
             pg.Font.from_bytes(JAPANESE),
             pg.FitOptions(min_size=5, max_size=60, direction="columns"),
             pg.Colors((20, 90, 60), (0, 0, 0)),
+        ),
+        pg.TextArea(
+            pg.Region.from_polygon([(5, 140), (125, 140), (125, 198), (5, 198)]),
+            FROM_THE_RIGHT,
+            right_to_left_pack(),
+            pg.FitOptions(min_size=5, max_size=60, horizontal="start", direction="right_to_left"),
+            pg.Colors((150, 60, 10), (0, 0, 0)),
         ),
         pg.TextArea(
             pg.Region.from_polygon([(50, 60), (250, 60), (250, 140), (50, 140)]),

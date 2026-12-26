@@ -7,7 +7,7 @@ use blocks::{SIZE, block_options, blocks};
 use common::{FONT, font, options};
 use letters::{around, letter_boxes, texts};
 use polyglyph::{FitOptions, Font, FontPack, Layout, Region, SizeHit, fit};
-use tables::curves_of;
+use tables::{curves_of, glyph_id};
 
 fn lines_in(width: f32, text: &str) -> Vec<String> {
     let corners = [(0.0, 0.0), (width, 0.0), (width, 400.0), (0.0, 400.0)];
@@ -87,7 +87,7 @@ fn a_piece_gets_shorter_when_the_rest_would_not_fit_below() {
 fn font_with_a_wide_hyphen() -> FontPack {
     let mut bytes = FONT.to_vec();
     let face = harfrust::Font::new(FONT, 0).unwrap();
-    let right_edge = curves_of(FONT, '-') + 6;
+    let right_edge = curves_of(FONT, glyph_id(FONT, '-')) + 6;
     bytes[right_edge..right_edge + 2].copy_from_slice(&(4 * face.units_per_em()).to_be_bytes());
     Font::from_bytes(bytes, 0).unwrap().into()
 }

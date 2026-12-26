@@ -3,7 +3,7 @@ use std::fmt;
 
 use super::SizeHit;
 use crate::region::Distance;
-use crate::shape::{Lang, LineFlow};
+use crate::shape::{Lang, Level, LineFlow};
 
 const SMALLEST_SIZE: f32 = 0.000_001;
 const LARGEST_SIZE: f32 = 1_000_000_000.0;
@@ -23,7 +23,7 @@ pub enum VerticalAlign {
 }
 
 /// Where the letters of a line go, or where the columns go. Reading starts at the start: the left side
-/// for lines, and the right side for columns.
+/// with [`Direction::LeftToRight`], and the right side with the other directions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HorizontalAlign {
     Start,
@@ -36,9 +36,13 @@ pub enum HorizontalAlign {
 /// Which way the text runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Direction {
-    /// In lines from left to right, with the first line at the top.
+    /// In lines from left to right, with the first line at the top. Arabic and Hebrew words inside the text
+    /// are read from right to left.
     #[default]
     LeftToRight,
+    /// In lines from right to left, as in Arabic and Hebrew. English words and numbers inside the text are
+    /// read from left to right.
+    RightToLeft,
     /// In columns from top to bottom, with the first column at the right, as in Japanese and Chinese.
     ///
     /// English words are turned, and short numbers stand upright. A column is as wide as the font size,
@@ -131,7 +135,8 @@ pub struct InvalidResolution(pub u16);
 impl Direction {
     pub(super) fn line_flow(self) -> LineFlow {
         match self {
-            Self::LeftToRight => LineFlow::Rows,
+            Self::LeftToRight => LineFlow::Rows(Level::ltr()),
+            Self::RightToLeft => LineFlow::Rows(Level::rtl()),
             Self::Columns(_) => LineFlow::Columns,
         }
     }
@@ -144,6 +149,14 @@ impl FitOptions {
             Direction::LeftToRight => RowAligns {
                 of_rows: self.vertical,
                 in_row: self.horizontal,
+            },
+            Direction::RightToLeft => RowAligns {
+                of_rows: self.vertical,
+                in_row: match self.horizontal {
+                    HorizontalAlign::Start => HorizontalAlign::End,
+                    HorizontalAlign::Center => HorizontalAlign::Center,
+                    HorizontalAlign::End => HorizontalAlign::Start,
+                },
             },
             Direction::Columns(_) => RowAligns {
                 of_rows: match self.horizontal {

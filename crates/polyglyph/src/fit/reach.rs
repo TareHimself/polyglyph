@@ -1,5 +1,5 @@
 use crate::region::{ROUNDING, Span};
-use crate::shape::{Ink, Position, Run, Words};
+use crate::shape::{Growth, LineMeasure, Position, Words};
 
 /// For each line, the earliest place in the text it may start and still leave room for the rest.
 ///
@@ -21,46 +21,27 @@ pub(super) fn latest_starts(words: &Words, bars: &[Span], size: f32) -> Vec<Posi
 /// How far back a line that ends at `end` can start.
 fn earliest_start(words: &Words, end: Position, widest: f32) -> Position {
     let mut start = end;
-    let mut tail = Tail::default();
+    let mut tail = LineMeasure::empty(Growth::AtStart);
     while let Some(parts) = words.parts_ending_at(start) {
-        let mut whole = None;
         for part in parts {
-            let longer = tail.after(&words.run_without_hyphen(part));
-            if longer.width() > widest {
+            let mut with_piece;
+            let line = if part.starts_word() {
+                &mut tail
+            } else {
+                with_piece = tail.clone();
+                &mut with_piece
+            };
+            for piece in words.run_without_hyphen(part).parts.iter().rev() {
+                line.add(piece.level, piece.measure());
+            }
+            if line.width() > widest {
                 return start;
             }
             start = part.start();
-            whole = Some(longer);
         }
-        let Some(longer) = whole else {
-            return start;
-        };
-        tail = longer.after_space(words.space_before(start));
+        if let Some((level, space)) = words.space_before(start) {
+            tail.add(level, space);
+        }
     }
     start
-}
-
-/// The end of a line, measured from where it starts.
-#[derive(Clone, Copy, Default)]
-struct Tail {
-    ink: Option<Ink>,
-}
-
-impl Tail {
-    fn after(self, run: &Run) -> Self {
-        let moved = self.ink.map(|ink| ink.moved_right(run.advance));
-        Self {
-            ink: run.ink.into_iter().chain(moved).reduce(Ink::union),
-        }
-    }
-
-    fn after_space(self, space: f32) -> Self {
-        Self {
-            ink: self.ink.map(|ink| ink.moved_right(space)),
-        }
-    }
-
-    fn width(self) -> f32 {
-        self.ink.map_or(0.0, |ink| ink.right - ink.left)
-    }
 }

@@ -47,6 +47,7 @@ def test_wrong_names_are_refused() -> None:
         "direction has to be": {"direction": "vertical"},
         "column_align has to be": {"direction": "columns", "column_align": "centered"},
         'column_align is only for direction="columns"': {"column_align": "separate"},
+        'only for direction="columns"': {"direction": "right_to_left", "column_align": "separate"},
     }
     for message, options in wrong.items():
         with pytest.raises(ValueError, match=re.escape(message)):

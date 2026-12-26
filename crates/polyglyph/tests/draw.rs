@@ -372,7 +372,7 @@ fn threads_and_separate_calls_give_the_same_pixels() {
 /// Makes the curves of one letter unreadable. Its size in the font stays.
 fn font_with_broken(letter: char) -> (FontPack, u32) {
     let mut bytes = FONT.to_vec();
-    let first_contour_end = curves_of(FONT, letter) + 10;
+    let first_contour_end = curves_of(FONT, glyph_id(FONT, letter)) + 10;
     bytes[first_contour_end..first_contour_end + 2].fill(0xFF);
     let font = Font::from_bytes(bytes, 0).unwrap();
     (font.into(), glyph_id(FONT, letter))

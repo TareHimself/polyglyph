@@ -36,8 +36,10 @@ pub enum SizeHit {
 /// A row of letters, or a column with [`Direction::Columns`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Line {
+    /// In the order it is read.
     pub text: String,
-    /// The letters of the line. Spaces between words have no glyph here.
+    /// The letters of the line, from left to right or from top to bottom. Spaces between words have no
+    /// glyph here.
     pub glyphs: Vec<Glyph>,
 }
 
@@ -88,7 +90,7 @@ pub fn fit(
     }
     let ink = words.ink().ok_or(FitError::EmptyText)?;
     let region = match flow {
-        LineFlow::Rows => Cow::Borrowed(region),
+        LineFlow::Rows(_) => Cow::Borrowed(region),
         LineFlow::Columns => Cow::Owned(region.turned_left()),
     };
     let scale = region.cell_scale(options.resolution.cells());

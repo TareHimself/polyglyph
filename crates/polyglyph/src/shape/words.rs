@@ -5,11 +5,12 @@ use std::rc::Rc;
 use hypher::Lang;
 
 use super::breaks::break_points;
+use super::order::{Reading, cut_readings, levels, readings};
 use super::pack::{Stretch, cut, joined};
 use super::posture::{Piece, cut_pieces};
 use super::segments::segments;
 use super::shaper::{LineFlow, Shaper};
-use super::{FontPack, Ink, Run};
+use super::{FontPack, Ink, Level, Measure, Run};
 
 /// The words of a text, with every word and piece measured at most once.
 ///
@@ -30,11 +31,13 @@ enum Ending {
 
 struct Word<'a> {
     text: &'a str,
-    space_before: bool,
+    /// The level of the white space right before the word, when there is some.
+    space_before: Option<Level>,
     /// Where a part may start or end: the start of the word, its break points and its end.
     stops: Vec<usize>,
     stretches: Vec<Stretch>,
     pieces: Vec<Piece>,
+    readings: Vec<Reading>,
     whole: Rc<Run>,
 }
 
@@ -81,22 +84,32 @@ impl<'a> Words<'a> {
         flow: LineFlow,
     ) -> Self {
         let shaper = Shaper::new(text, fonts, outline, flow);
+        let base = flow.base_level();
+        let levels = &levels(text, base);
+        let source = text;
         let all = text
             .split_whitespace()
             .flat_map(|text| {
                 let stretches = fonts.stretches(text);
+                let range = source.substr_range(text);
+                let range = range.expect("a word of the text is inside the text");
+                let before = range.start.checked_sub(1);
+                let space = before.map_or(base, |before| levels[before]);
+                let levels = &levels[range];
                 segments(text).into_iter().map(move |segment| {
                     let stretches = cut(&stretches, &segment);
                     let text = &text[segment.clone()];
                     let pieces = shaper.pieces(text);
+                    let readings = readings(&levels[segment.clone()]);
                     let breaks = hyphenate.map_or_else(Vec::new, |lang| break_points(text, lang));
                     Word {
                         text,
-                        space_before: segment.start == 0,
+                        space_before: (segment.start == 0).then_some(space),
                         stops: [vec![0], breaks, vec![text.len()]].concat(),
-                        whole: Rc::new(shaper.run(text, &stretches, &pieces)),
+                        whole: Rc::new(shaper.run(text, &stretches, &pieces, &readings)),
                         stretches,
                         pieces,
+                        readings,
                     }
                 })
             })
@@ -113,14 +126,18 @@ impl<'a> Words<'a> {
     pub(crate) fn ink(&self) -> Option<Ink> {
         self.all
             .iter()
-            .filter_map(|word| word.whole.ink)
+            .filter_map(|word| word.whole.ink())
             .reduce(Ink::union)
     }
 
     pub(crate) fn missing_glyphs(&self) -> Vec<char> {
         let can_split = self.all.iter().any(|word| word.stops.len() > 2);
         let hyphen = can_split.then(|| self.shaper.symbol("-"));
-        let has_space = self.all.iter().skip(1).any(|word| word.space_before);
+        let has_space = self
+            .all
+            .iter()
+            .skip(1)
+            .any(|word| word.space_before.is_some());
         let space = has_space.then_some(&self.space);
         let mut missing: Vec<char> = self
             .all
@@ -128,7 +145,7 @@ impl<'a> Words<'a> {
             .map(|word| word.whole.as_ref())
             .chain(space)
             .chain(hyphen.as_ref())
-            .flat_map(|run| run.missing().iter().copied())
+            .flat_map(Run::missing)
             .collect();
         missing.sort_unstable();
         missing.dedup();
@@ -142,17 +159,10 @@ impl<'a> Words<'a> {
             .line_height(stretches.map(|stretch| stretch.font))
     }
 
-    /// Whether the text has white space right before `at`.
-    pub(crate) fn has_space_before(&self, at: Position) -> bool {
-        at.stop == 0 && self.all[at.word].space_before
-    }
-
-    pub(crate) fn space_before(&self, at: Position) -> f32 {
-        if self.has_space_before(at) {
-            self.space.advance
-        } else {
-            0.0
-        }
+    /// The white space right before `at`, when the text has some.
+    pub(crate) fn space_before(&self, at: Position) -> Option<(Level, Measure)> {
+        let level = self.all[at.word].space_before.filter(|_| at.stop == 0)?;
+        Some((level, self.space.parts[0].measure()))
     }
 
     pub(crate) fn first(&self) -> Option<Part> {
@@ -243,7 +253,8 @@ impl<'a> Words<'a> {
             let stretches = self.stretches(part, text.len());
             let range = word.stops[part.from]..word.stops[part.to];
             let pieces = cut_pieces(&word.pieces, &range, text.len());
-            Rc::new(self.shaper.run(&text, &stretches, &pieces))
+            let readings = cut_readings(&word.readings, &range, text.len());
+            Rc::new(self.shaper.run(&text, &stretches, &pieces, &readings))
         });
         Rc::clone(run)
     }

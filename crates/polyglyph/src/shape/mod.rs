@@ -3,6 +3,8 @@ mod column;
 mod contours;
 mod coverage;
 mod letters;
+mod measure;
+mod order;
 mod pack;
 mod posture;
 mod run;
@@ -14,9 +16,12 @@ use std::error::Error;
 use std::fmt;
 
 pub use hypher::Lang;
+pub(crate) use measure::{Growth, LineMeasure, Measure};
+pub(crate) use order::reorder_visual;
 pub use pack::FontPack;
-pub(crate) use run::{Ink, Run};
+pub(crate) use run::{Ink, PlacedGlyph, Run};
 pub(crate) use shaper::LineFlow;
+pub(crate) use unicode_bidi::Level;
 pub(crate) use words::{Part, Position, Words};
 
 /// A font that text can be measured and drawn with.
