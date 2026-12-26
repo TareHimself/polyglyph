@@ -1,6 +1,6 @@
 use polyglyph::{
     ColumnAlign, Direction, Distance, HorizontalAlign, Lang, OutlineWidth, Resolution, SizeRange,
-    Tolerance, VerticalAlign,
+    Tolerance, VerticalAlign, hyphenation_language,
 };
 use pyo3::prelude::*;
 
@@ -113,9 +113,14 @@ fn column_align(name: &str) -> PyResult<ColumnAlign> {
     }
 }
 
+/// Whether `FitOptions(hyphenate=code)` works. The code is ISO 639-1: "de", not "de-DE" or "deu".
+#[pyfunction]
+pub fn supports_hyphenation(code: &str) -> bool {
+    polyglyph::supports_hyphenation(code)
+}
+
 fn language(code: &str) -> PyResult<Lang> {
-    let letters = code.as_bytes().try_into().ok();
-    letters.and_then(Lang::from_iso).ok_or_else(|| {
+    hyphenation_language(code).ok_or_else(|| {
         refused(format!(
             "hyphenate has to be None or the two-letter code of a language with known word breaks, \
              such as \"en\", not {code:?}"

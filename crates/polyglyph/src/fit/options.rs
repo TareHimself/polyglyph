@@ -77,6 +77,7 @@ pub struct FitOptions {
     pub vertical: VerticalAlign,
     pub horizontal: HorizontalAlign,
     /// The language that decides where words may split. `None` never splits a word.
+    /// [`hyphenation_language`](crate::hyphenation_language) gives it for an ISO 639-1 code such as `"de"`.
     pub hyphenate: Option<Lang>,
     pub direction: Direction,
 }

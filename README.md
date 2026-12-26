@@ -139,6 +139,16 @@ For several fonts, pass `pg.FontPack(main, [first_fallback, second_fallback])` i
 
 Other Python threads run during `fit` and `draw`. Do not touch the arrays of a canvas until `draw` returns.
 
+## Hyphenation
+
+`hyphenate` names the language that decides where words may split. In Python it is an ISO 639-1 code: two lowercase letters such as `"de"`, not `"de-DE"` or `"deu"`. In Rust, `hyphenation_language("de")` gives the language for such a code.
+
+Not every language has hyphenation rules. `supports_hyphenation` says if a code works, in both languages. Polyglyph never picks another language for you:
+
+```python
+hyphenate = code if pg.supports_hyphenation(code) else "en"
+```
+
 ## Limits
 
 - Columns go from right to left. Mongolian columns, which go from left to right, are not possible.

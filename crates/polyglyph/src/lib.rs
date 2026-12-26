@@ -18,4 +18,4 @@ pub use fit::{
 pub use region::{Distance, InvalidDistance, Region, RegionError};
 #[cfg(feature = "render")]
 pub use render::{Canvas, CanvasError, Colors, DrawError, Pixels, ThreadPool, ThreadPoolError};
-pub use shape::{Font, FontError, FontPack, Lang};
+pub use shape::{Font, FontError, FontPack, Lang, hyphenation_language, supports_hyphenation};
