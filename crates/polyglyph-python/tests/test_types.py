@@ -26,6 +26,7 @@ for area, result in zip(areas, pg.draw(canvas, areas)):
         case pg.DrawError():
             print(area.text, result.reason == "outside_canvas", result.missing_glyphs)
 layouts: list[pg.Layout] = pg.draw(canvas, areas).check()
+supported: bool = pg.supports_hyphenation("de")
 """
 COMPILED_PART = "polyglyph.polyglyph"
 WRONG = {

@@ -26,7 +26,7 @@ mod python_module {
     #[pymodule_export]
     use crate::layout::{Glyph, Layout, Line, fit};
     #[pymodule_export]
-    use crate::options::FitOptions;
+    use crate::options::{FitOptions, supports_hyphenation};
     #[pymodule_export]
     use crate::region::Region;
 
