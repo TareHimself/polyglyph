@@ -22,6 +22,7 @@ __all__ = [
     "ThreadPool",
     "draw",
     "fit",
+    "supports_hyphenation",
     "__version__",
 ]
 
@@ -82,7 +83,10 @@ class FitOptions:
         direction: Literal["left_to_right", "right_to_left", "columns"] = "left_to_right",
         column_align: Literal["same_height", "separate"] | None = None,
     ) -> FitOptions:
-        """`direction="right_to_left"` is for Arabic and Hebrew. `horizontal="start"` is then the right side.
+        """`hyphenate` is an ISO 639-1 code: two lowercase letters such as "de", not "de-DE" or "deu".
+        `supports_hyphenation` says which ones work.
+
+        `direction="right_to_left"` is for Arabic and Hebrew. `horizontal="start"` is then the right side.
 
         `direction="columns"` runs from top to bottom, with the first column at the right. Columns start at
         the same height, or `column_align="separate"` places each one on its own. `horizontal="start"` is
@@ -222,6 +226,9 @@ class TextsNotDrawn(ValueError):
     @property
     def failed(self) -> dict[int, DrawError]:
         """The position of the text in the call, and why it was not drawn."""
+
+def supports_hyphenation(code: str) -> bool:
+    """Whether `FitOptions(hyphenate=code)` works. The code is ISO 639-1: "de", not "de-DE" or "deu"."""
 
 def fit(region: Region, text: str, font: Font | FontPack, options: FitOptions) -> Layout:
     """Finds the largest font size at which `text` fits in `region`, and places every letter.

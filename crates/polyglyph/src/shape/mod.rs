@@ -15,6 +15,7 @@ mod words;
 use std::error::Error;
 use std::fmt;
 
+pub use breaks::{hyphenation_language, supports_hyphenation};
 pub use hypher::Lang;
 pub(crate) use measure::{Growth, LineMeasure, Measure};
 pub(crate) use order::reorder_visual;
