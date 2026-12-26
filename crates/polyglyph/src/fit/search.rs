@@ -1,5 +1,9 @@
 use super::fill::{FilledLine, fill};
-use super::{FitOptions, Glyph, HorizontalAlign, Layout, Line, SizeHit, VerticalAlign};
+use super::options::RowAligns;
+use super::{
+    ColumnAlign, Direction, FitOptions, Glyph, HorizontalAlign, Layout, Line, SizeHit,
+    VerticalAlign,
+};
 use crate::region::{
     CellScale, FreeRows, ROUNDING, Span, cell_index, cells_covering, cells_within, coordinate,
 };
@@ -9,6 +13,8 @@ use crate::shape::{Ink, Words};
 const CLOSE_TO_MIDDLE: f32 = 0.5;
 
 /// Everything but `options` is measured in cells or as a share of the font size.
+///
+/// Columns are searched as the rows of a turned region.
 pub(super) struct Search<'a> {
     pub(super) rows: &'a FreeRows,
     pub(super) scale: CellScale,
@@ -16,6 +22,7 @@ pub(super) struct Search<'a> {
     pub(super) ink: Ink,
     pub(super) line_height: f32,
     pub(super) options: &'a FitOptions,
+    pub(super) aligns: RowAligns,
 }
 
 /// Where the lines go at one size: the first one starts at `top`, each next one `step` lower.
@@ -95,7 +102,7 @@ impl Search<'_> {
     }
 
     fn is_close_enough(&self, attempt: &Attempt) -> bool {
-        match self.options.vertical {
+        match self.aligns.of_rows {
             VerticalAlign::Center => {
                 self.offset_from_alignment(attempt) <= CLOSE_TO_MIDDLE * attempt.stack.size
             }
@@ -106,7 +113,7 @@ impl Search<'_> {
     fn offset_from_alignment(&self, attempt: &Attempt) -> f32 {
         let Attempt { stack, lines } = attempt;
         let bottom = stack.top_of(lines.len() - 1) + self.ink.height() * stack.size;
-        match self.options.vertical {
+        match self.aligns.of_rows {
             VerticalAlign::Top => stack.top - self.rows.top(),
             VerticalAlign::Center => (f32::midpoint(stack.top, bottom) - self.rows.middle()).abs(),
             VerticalAlign::Bottom => self.rows.bottom() - bottom,
@@ -140,8 +147,26 @@ impl Search<'_> {
     }
 
     fn attempt(&self, stack: Stack) -> Option<Attempt> {
-        let lines = fill(self.words, &self.bars(stack), stack.size)?;
+        let bars = self.bars(stack);
+        let lines = match self.options.direction {
+            Direction::Columns(ColumnAlign::SameHeight) => self.fill_evenly(&bars, stack.size),
+            Direction::LeftToRight | Direction::Columns(ColumnAlign::Separate) => {
+                fill(self.words, &bars, stack.size)
+            }
+        }?;
         Some(Attempt { stack, lines })
+    }
+
+    /// Uses the fewest bars that hold the text, each cut to the part that all of them share.
+    fn fill_evenly(&self, bars: &[Span], size: f32) -> Option<Vec<FilledLine>> {
+        let first = *bars.first()?;
+        let shared = bars.iter().scan(Some(first), |shared, &bar| {
+            *shared = shared.and_then(|shared| shared.overlap(bar));
+            *shared
+        });
+        shared
+            .zip(1..)
+            .find_map(|(shared, count)| fill(self.words, &vec![shared; count], size))
     }
 
     /// The free span of each line, down to the first one that has none.
@@ -160,9 +185,11 @@ impl Search<'_> {
             size_hit,
         } = fitted;
         let stack = attempt.stack;
+        let widths = attempt.lines.iter().map(FilledLine::width);
+        let longest = widths.fold(0.0, f32::max);
         let lines = attempt.lines.iter().enumerate().map(|(index, line)| {
             let baseline = stack.top_of(index) - self.ink.top * stack.size;
-            self.place(line, baseline, stack.size)
+            self.place(line, baseline, stack.size, longest)
         });
         Layout {
             size: *size,
@@ -171,9 +198,14 @@ impl Search<'_> {
         }
     }
 
-    fn place(&self, line: &FilledLine, baseline: f32, size: f32) -> Line {
-        let spare = line.bar.width() - line.width() * size;
-        let shift = match self.options.horizontal {
+    /// `longest` is the width of the longest line, as a share of the font size.
+    fn place(&self, line: &FilledLine, baseline: f32, size: f32, longest: f32) -> Line {
+        let width = match self.options.direction {
+            Direction::Columns(ColumnAlign::SameHeight) => longest,
+            Direction::LeftToRight | Direction::Columns(ColumnAlign::Separate) => line.width(),
+        };
+        let spare = line.bar.width() - width * size;
+        let shift = match self.aligns.in_row {
             HorizontalAlign::Start => 0.0,
             HorizontalAlign::Center => spare / 2.0,
             HorizontalAlign::End => spare,
@@ -187,12 +219,13 @@ impl Search<'_> {
                 .map(|glyph| {
                     let x = origin + (placed.x + glyph.x) * size;
                     let y = baseline + glyph.y * size;
-                    let (x, y) = self.scale.point_from_cells((x, y));
+                    let (x, y) = self.point_on_page((x, y));
                     Glyph {
                         font: glyph.font,
                         id: glyph.id,
                         x,
                         y,
+                        turned: glyph.turned,
                     }
                 })
                 .collect();
@@ -201,6 +234,14 @@ impl Search<'_> {
         Line {
             text: self.text_of(line),
             glyphs: glyphs.collect(),
+        }
+    }
+
+    fn point_on_page(&self, in_cells: (f32, f32)) -> (f32, f32) {
+        let (x, y) = self.scale.point_from_cells(in_cells);
+        match self.options.direction {
+            Direction::LeftToRight => (x, y),
+            Direction::Columns(_) => (-y, x),
         }
     }
 

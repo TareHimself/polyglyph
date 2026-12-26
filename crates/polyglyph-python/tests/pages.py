@@ -13,6 +13,7 @@ KOREAN = (FONTS / "NotoSansKR-Cut.ttf").read_bytes()
 JAPANESE = (FONTS / "NotoSansJP-Cut.ttf").read_bytes()
 VIETNAMESE = (FONTS / "NotoSans-Cut.ttf").read_bytes()
 MIXED = "Hello được Привет 안녕 ♥"
+COLUMNS = "第12話「OK、待って！？」と彼は言った。"
 WIDTH, HEIGHT = 300, 200
 BLACK = pg.Colors(text=(0, 0, 0), outline=(255, 255, 255))
 SPEECH = "I never thought we would meet again"
@@ -76,6 +77,13 @@ def reference_page() -> list[pg.TextArea]:
             font,
             pg.FitOptions(min_size=5, max_size=60),
             pg.Colors((40, 90, 160), (0, 0, 0)),
+        ),
+        pg.TextArea(
+            pg.Region.from_polygon([(190, 5), (290, 5), (290, 195), (190, 195)]),
+            COLUMNS,
+            pg.Font.from_bytes(JAPANESE),
+            pg.FitOptions(min_size=5, max_size=60, direction="columns"),
+            pg.Colors((20, 90, 60), (0, 0, 0)),
         ),
         pg.TextArea(
             pg.Region.from_polygon([(50, 60), (250, 60), (250, 140), (50, 140)]),

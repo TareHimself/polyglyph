@@ -11,9 +11,9 @@ mod shape;
 #[cfg(feature = "render")]
 pub use draw::{TextArea, draw};
 pub use fit::{
-    FitError, FitOptions, Glyph, HorizontalAlign, InvalidOutlineWidth, InvalidResolution,
-    InvalidSizes, InvalidTolerance, Layout, Line, OutlineWidth, Resolution, SizeHit, SizeRange,
-    Tolerance, VerticalAlign, fit,
+    ColumnAlign, Direction, FitError, FitOptions, Glyph, HorizontalAlign, InvalidOutlineWidth,
+    InvalidResolution, InvalidSizes, InvalidTolerance, Layout, Line, OutlineWidth, Resolution,
+    SizeHit, SizeRange, Tolerance, VerticalAlign, fit,
 };
 pub use region::{Distance, InvalidDistance, Region, RegionError};
 #[cfg(feature = "render")]

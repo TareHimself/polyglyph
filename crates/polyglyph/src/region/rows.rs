@@ -14,7 +14,7 @@ impl Span {
         self.right - self.left
     }
 
-    fn overlap(self, other: Self) -> Option<Self> {
+    pub(crate) fn overlap(self, other: Self) -> Option<Self> {
         let left = self.left.max(other.left);
         let right = self.right.min(other.right);
         (left < right).then_some(Self { left, right })

@@ -37,27 +37,39 @@ impl Placement<'_> {
     fn path(&self, glyph: &Glyph, font: &Font, contours: &[PathElement]) -> Option<Path> {
         let scale = self.layout.size / font.units_per_em();
         let (left, baseline) = (glyph.x - self.origin.0, glyph.y - self.origin.1);
-        let x = |units: f32| left + units * scale;
-        let y = |units: f32| baseline - units * scale;
+        let place = |x: f32, y: f32| {
+            if glyph.turned {
+                (left + y * scale, baseline + x * scale)
+            } else {
+                (left + x * scale, baseline - y * scale)
+            }
+        };
         let mut path = PathBuilder::new();
         for contour in contours {
             match *contour {
-                PathElement::MoveTo { x: x0, y: y0 } => path.move_to(x(x0), y(y0)),
-                PathElement::LineTo { x: x0, y: y0 } => path.line_to(x(x0), y(y0)),
-                PathElement::QuadTo {
-                    cx0,
-                    cy0,
-                    x: x0,
-                    y: y0,
-                } => path.quad_to(x(cx0), y(cy0), x(x0), y(y0)),
+                PathElement::MoveTo { x, y } => {
+                    let to = place(x, y);
+                    path.move_to(to.0, to.1);
+                }
+                PathElement::LineTo { x, y } => {
+                    let to = place(x, y);
+                    path.line_to(to.0, to.1);
+                }
+                PathElement::QuadTo { cx0, cy0, x, y } => {
+                    let (curve, to) = (place(cx0, cy0), place(x, y));
+                    path.quad_to(curve.0, curve.1, to.0, to.1);
+                }
                 PathElement::CurveTo {
                     cx0,
                     cy0,
                     cx1,
                     cy1,
-                    x: x0,
-                    y: y0,
-                } => path.cubic_to(x(cx0), y(cy0), x(cx1), y(cy1), x(x0), y(y0)),
+                    x,
+                    y,
+                } => {
+                    let (first, second, to) = (place(cx0, cy0), place(cx1, cy1), place(x, y));
+                    path.cubic_to(first.0, first.1, second.0, second.1, to.0, to.1);
+                }
                 PathElement::Close => path.close(),
             }
         }

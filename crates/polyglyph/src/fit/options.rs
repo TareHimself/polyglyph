@@ -3,7 +3,7 @@ use std::fmt;
 
 use super::SizeHit;
 use crate::region::Distance;
-use crate::shape::Lang;
+use crate::shape::{Lang, LineFlow};
 
 const SMALLEST_SIZE: f32 = 0.000_001;
 const LARGEST_SIZE: f32 = 1_000_000_000.0;
@@ -12,21 +12,48 @@ const HIGHEST_PERCENT: f32 = 50.0;
 const FEWEST_CELLS: u16 = 64;
 const MOST_CELLS: u16 = 4096;
 
-/// Where the lines go. No line is broken early to move the text.
+/// Where the lines go, or where the letters of a column go. No line is broken early to move the text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VerticalAlign {
     Top,
-    /// Around the height that has half the area of the region above it. A size is only used when the
-    /// middle of the text is at most half the font size away from there, unless no size fits so close.
+    /// Lines go around the height that has half the area of the region above it. A size is only used when
+    /// the middle of the text is at most half the font size away from there, unless no size fits so close.
     Center,
     Bottom,
 }
 
+/// Where the letters of a line go, or where the columns go. Reading starts at the start: the left side
+/// for lines, and the right side for columns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HorizontalAlign {
     Start,
+    /// Columns go around the middle of the area of the region, in the same way as lines with
+    /// [`VerticalAlign::Center`].
     Center,
     End,
+}
+
+/// Which way the text runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Direction {
+    /// In lines from left to right, with the first line at the top.
+    #[default]
+    LeftToRight,
+    /// In columns from top to bottom, with the first column at the right, as in Japanese and Chinese.
+    ///
+    /// English words are turned, and short numbers stand upright. A column is as wide as the font size,
+    /// or as the widest letter if that is more.
+    Columns(ColumnAlign),
+}
+
+/// How columns are placed beside each other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ColumnAlign {
+    /// All columns start at the same height, and [`VerticalAlign`] moves them together.
+    #[default]
+    SameHeight,
+    /// [`VerticalAlign`] places each column on its own. The text can be larger in a round shape.
+    Separate,
 }
 
 /// Sizes and distances are in the units of the region: pixels for a mask.
@@ -35,8 +62,8 @@ pub struct FitOptions {
     pub sizes: SizeRange,
     pub tolerance: Tolerance,
     pub resolution: Resolution,
-    /// Extra space between lines, on top of the line height of the tallest font in the text. The sum is rounded up to
-    /// whole cells of the grid that `resolution` sets.
+    /// Extra space between lines, on top of the line height of the tallest font in the text, or between
+    /// columns. The sum is rounded up to whole cells of the grid that `resolution` sets.
     pub line_gap: Distance,
     /// Free space to keep along the edge of the region.
     pub inset: Distance,
@@ -47,6 +74,14 @@ pub struct FitOptions {
     pub horizontal: HorizontalAlign,
     /// The language that decides where words may split. `None` never splits a word.
     pub hyphenate: Option<Lang>,
+    pub direction: Direction,
+}
+
+/// Where the lines go in a shape that is turned so that they are rows.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct RowAligns {
+    pub(super) of_rows: VerticalAlign,
+    pub(super) in_row: HorizontalAlign,
 }
 
 /// The smallest and largest font size to try.
@@ -92,6 +127,39 @@ pub struct Resolution {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InvalidResolution(pub u16);
+
+impl Direction {
+    pub(super) fn line_flow(self) -> LineFlow {
+        match self {
+            Self::LeftToRight => LineFlow::Rows,
+            Self::Columns(_) => LineFlow::Columns,
+        }
+    }
+}
+
+impl FitOptions {
+    /// The region is turned a quarter to the left for columns, so its right side becomes the top.
+    pub(super) fn row_aligns(&self) -> RowAligns {
+        match self.direction {
+            Direction::LeftToRight => RowAligns {
+                of_rows: self.vertical,
+                in_row: self.horizontal,
+            },
+            Direction::Columns(_) => RowAligns {
+                of_rows: match self.horizontal {
+                    HorizontalAlign::Start => VerticalAlign::Top,
+                    HorizontalAlign::Center => VerticalAlign::Center,
+                    HorizontalAlign::End => VerticalAlign::Bottom,
+                },
+                in_row: match self.vertical {
+                    VerticalAlign::Top => HorizontalAlign::Start,
+                    VerticalAlign::Center => HorizontalAlign::Center,
+                    VerticalAlign::Bottom => HorizontalAlign::End,
+                },
+            },
+        }
+    }
+}
 
 impl SizeRange {
     /// # Errors

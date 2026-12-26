@@ -79,7 +79,14 @@ class FitOptions:
         vertical: Literal["top", "center", "bottom"] = "center",
         horizontal: Literal["start", "center", "end"] = "center",
         hyphenate: str | None = None,
-    ) -> FitOptions: ...
+        direction: Literal["left_to_right", "columns"] = "left_to_right",
+        column_align: Literal["same_height", "separate"] | None = None,
+    ) -> FitOptions:
+        """`direction="columns"` runs from top to bottom, with the first column at the right.
+
+        Columns start at the same height, or `column_align="separate"` places each one on its own.
+        `horizontal="start"` is then the right side.
+        """
 
 @final
 class Glyph:
@@ -95,6 +102,9 @@ class Glyph:
     def x(self) -> float: ...
     @property
     def y(self) -> float: ...
+    @property
+    def turned(self) -> bool:
+        """A quarter turn clockwise around the origin."""
 
 @final
 class Line:
@@ -215,8 +225,8 @@ class TextsNotDrawn(ValueError):
 def fit(region: Region, text: str, font: Font | FontPack, options: FitOptions) -> Layout:
     """Finds the largest font size at which `text` fits in `region`, and places every letter.
 
-    With `vertical="center"`, it is the largest size that fits close to the middle. If no size does,
-    it is the largest that fits anywhere.
+    With `vertical="center"`, or `horizontal="center"` for columns, it is the largest size that fits
+    close to the middle. If no size does, it is the largest that fits anywhere.
     """
 
 def draw(canvas: Canvas, areas: Iterable[TextArea]) -> DrawResults:

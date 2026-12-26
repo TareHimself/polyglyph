@@ -63,6 +63,13 @@ impl Region {
         Ok(Self { outline })
     }
 
+    /// The shape after a quarter turn to the left, so that its right side is on top: (x, y) becomes (y, -x).
+    pub(crate) fn turned_left(&self) -> Self {
+        Self {
+            outline: self.outline.turned_left(),
+        }
+    }
+
     /// How the shape is scaled when its longest side is split into `resolution` cells.
     pub(crate) fn cell_scale(&self, resolution: f32) -> CellScale {
         self.outline.cell_scale(resolution)

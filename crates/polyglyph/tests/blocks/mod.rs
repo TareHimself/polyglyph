@@ -10,6 +10,10 @@ const CELLS: u16 = 512;
 
 /// A thin spike makes the longest side as many units as there are cells, so a cell is one unit.
 pub fn blocks(widths: &[f32]) -> Region {
+    Region::from_polygon(&corners(widths)).unwrap()
+}
+
+pub fn corners(widths: &[f32]) -> Vec<(f32, f32)> {
     let mut corners = vec![(0.0, 0.0)];
     let mut top = 0.0;
     for &width in widths {
@@ -19,7 +23,7 @@ pub fn blocks(widths: &[f32]) -> Region {
     }
     let tip = f32::from(CELLS);
     corners.extend([(1.0, top), (1.0, tip), (0.0, tip)]);
-    Region::from_polygon(&corners).unwrap()
+    corners
 }
 
 pub fn block_options(size: f32) -> FitOptions {
