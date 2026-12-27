@@ -1,13 +1,13 @@
 # Rust
 
-The Rust library has the same names as the Python package. It is not on crates.io, so add it from GitHub:
+The Rust API uses the same names as the Python package. It isn't on crates.io yet, so add it from GitHub:
 
 ```toml
 [dependencies]
 polyglyph = { git = "https://github.com/TareHimself/polyglyph", features = ["render"] }
 ```
 
-Leave out the `render` feature if you only need `fit`, which gives the size and the position of every letter.
+You can drop the `render` feature if you only need `fit`.
 
 ```rust,no_run
 use polyglyph::{
@@ -57,11 +57,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-What differs from Python:
+A few things differ from Python:
 
-- `Region::from_mask(width, height, &pixels)` takes one byte per pixel, row by row.
-- `fit` and `TextArea` always take a `FontPack`. `FontPack::from(font)` makes one from a single font.
-- `FitOptions` has no defaults for its fields.
-- Columns are `Direction::Columns(ColumnAlign::SameHeight)` or `Direction::Columns(ColumnAlign::Separate)`.
-- `hyphenate` takes a `Lang`. `hyphenation_language("de")` gives the one for an ISO 639-1 code.
-- `draw` returns one `Result` for each text. There is no `check`.
+- `Region::from_mask(width, height, &pixels)` takes a slice with one byte per pixel, row by row.
+- `fit` and `TextArea` always take a `FontPack`. Use `FontPack::from(font)` for a single font.
+- Every field of `FitOptions` has to be set.
+- The column alignment is part of the direction: `Direction::Columns(ColumnAlign::SameHeight)` or `Direction::Columns(ColumnAlign::Separate)`.
+- `hyphenate` takes a `Lang`, which `hyphenation_language("de")` looks up from an ISO 639-1 code.
+- `draw` returns a `Vec` with a `Result` for each text, and there's no `check`.

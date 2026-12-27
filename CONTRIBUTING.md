@@ -4,10 +4,10 @@ You need [Rust](https://rustup.rs) and [uv](https://docs.astral.sh/uv/).
 
 | Folder | What it holds |
 |---|---|
-| `crates/polyglyph` | The Rust library: fits text in a shape and draws it |
+| `crates/polyglyph` | The Rust library |
 | `crates/polyglyph-python` | The Python bindings, built with maturin |
-| `docs` | The pages that the README links to |
-| `tests` | Tests of the project itself, such as its docs and checks |
+| `docs` | Documentation |
+| `tests` | Tests for the docs, licenses and CI setup |
 
 ## Checks
 
@@ -22,9 +22,9 @@ cargo clippy --workspace --all-targets --all-features --locked -- -D clippy::too
 cargo test --workspace --all-features --locked && uv run --locked --project crates/polyglyph-python pytest crates/polyglyph-python/tests tests
 ```
 
-[.charter/config.json](.charter/config.json) lists the same commands, and which folder may import which.
+The same commands are in [.charter/config.json](.charter/config.json), along with the rules for which folder may import which.
 
-Run one Rust or Python test by name:
+To run a single Rust or Python test:
 
 ```
 uv run --locked --project crates/polyglyph-python python scripts/story.py crates/polyglyph-python/tests/test_import.py test_module_reports_its_version
@@ -32,6 +32,6 @@ uv run --locked --project crates/polyglyph-python python scripts/story.py crates
 
 ## Licenses
 
-Contributions come under both [MIT](LICENSE-MIT) and [Apache-2.0](LICENSE-APACHE).
+Contributions are licensed under both [MIT](LICENSE-MIT) and [Apache-2.0](LICENSE-APACHE).
 
-The test fonts have their own license, the SIL Open Font License: [Comic Neue](crates/polyglyph/tests/fonts/OFL-ComicNeue.txt), [Noto Sans](crates/polyglyph/tests/fonts/OFL-NotoSans.txt), [Noto Sans KR](crates/polyglyph/tests/fonts/OFL-NotoSansKR.txt), [Noto Sans JP](crates/polyglyph/tests/fonts/OFL-NotoSansJP.txt), [Noto Sans Arabic](crates/polyglyph/tests/fonts/OFL-NotoSansArabic.txt) and [Noto Sans Hebrew](crates/polyglyph/tests/fonts/OFL-NotoSansHebrew.txt). The five Noto fonts are cut down to the letters that the tests use.
+The test fonts are under the SIL Open Font License: [Comic Neue](crates/polyglyph/tests/fonts/OFL-ComicNeue.txt), [Noto Sans](crates/polyglyph/tests/fonts/OFL-NotoSans.txt), [Noto Sans KR](crates/polyglyph/tests/fonts/OFL-NotoSansKR.txt), [Noto Sans JP](crates/polyglyph/tests/fonts/OFL-NotoSansJP.txt), [Noto Sans Arabic](crates/polyglyph/tests/fonts/OFL-NotoSansArabic.txt) and [Noto Sans Hebrew](crates/polyglyph/tests/fonts/OFL-NotoSansHebrew.txt). The Noto fonts are subsets with only the letters the tests use.

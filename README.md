@@ -1,20 +1,16 @@
 # Polyglyph
 
-Fit and draw text inside any shape. For Python and Rust.
+A Python and Rust library that fits text inside any shape and draws it.
 
 ![Text fitted inside speech bubbles, a slice of pizza and a black cat](docs/example.png)
 
-Give it a shape, a text and a font. Polyglyph finds the largest size that fits, breaks the lines and draws the text. It draws only the text, not the bubbles.
+Polyglyph picks the largest font size that fits your shape, wraps the lines and draws the text. The shape can be a polygon or a mask, and drawing the bubble itself is up to you.
 
-- **Any shape:** a polygon or a mask, such as a speech bubble
-- **Many languages:** Arabic, Hebrew, and Japanese or Chinese in rows or columns
-- **Fallback fonts** for letters that your main font lacks
-- **Outlines, hyphenation and alignment**
-- **Fast:** written in Rust, and can draw many texts at once on several threads
+It handles Arabic, Hebrew, and vertical Japanese and Chinese, and takes fallback fonts for characters your main font is missing. Text can have an outline and hyphenation. The work is done in Rust, on multiple threads if you give it a pool.
 
 ## Install
 
-Needs Python 3.12 or newer, and [Rust](https://rustup.rs) to build it.
+You need Python 3.12 or newer and a [Rust toolchain](https://rustup.rs), since there are no prebuilt wheels yet.
 
 ```
 pip install "polyglyph @ git+https://github.com/TareHimself/polyglyph#subdirectory=crates/polyglyph-python"
@@ -29,8 +25,8 @@ import numpy as np
 import polyglyph as pg
 
 page = np.full((300, 400, 3), 255, np.uint8)  # your image
-text = np.zeros_like(page)                    # the colored text goes here
-mask = np.zeros(page.shape[:2], np.uint8)     # how much of each pixel it covers
+text = np.zeros_like(page)                    # text color
+mask = np.zeros(page.shape[:2], np.uint8)     # text coverage, 0 to 255
 
 corners = [
     (60, 75), (150, 15), (235, 50), (375, 25), (340, 130), (390, 190),
@@ -42,7 +38,7 @@ options = pg.FitOptions(min_size=10, max_size=60, inset=8)
 colors = pg.Colors(text=(0, 0, 0), outline=(255, 255, 255))
 
 area = pg.TextArea(region, "I told you not to open that door!", font, options, colors)
-pg.draw(pg.Canvas(text, mask), [area]).check()  # raises an error if the text does not fit
+pg.draw(pg.Canvas(text, mask), [area]).check()  # raises if the text doesn't fit
 
 share = mask[..., None] / 255
 page = (page * (1 - share) + text * share).astype(np.uint8)
@@ -50,28 +46,28 @@ page = (page * (1 - share) + text * share).astype(np.uint8)
 
 ![An irregular shape with its corners marked, and the same shape with the text inside](docs/shape.png)
 
-Left is the shape you pass in, right is the result. Here the bubble was already on the page.
+This is `corners` before and after drawing, using a page that already had the bubble on it.
 
-To get the size and the position of every letter without drawing, use `pg.fit`.
+If you want to draw the glyphs yourself, `pg.fit` returns the font size and glyph positions.
 
 ## Languages
 
-Japanese and Chinese text can run in columns, with `direction="columns"`:
+Set `direction="columns"` for vertical Japanese and Chinese:
 
 ![The same Japanese text in rows, in columns that start at the same height, and in separate columns](docs/columns.png)
 
-Arabic and Hebrew use `direction="right_to_left"`:
+And `direction="right_to_left"` for Arabic and Hebrew:
 
 ![Arabic and Hebrew text in speech bubbles, with English names and numbers inside](docs/right-to-left.png)
 
-## Learn more
+## Documentation
 
 - [Fitting](docs/fitting.md): sizes, alignment, outlines and hyphenation
 - [Languages and fonts](docs/languages.md): columns, right-to-left text and fallback fonts
 - [Drawing](docs/drawing.md): canvas, colors, threads and errors
-- [Rust](docs/rust.md): how to use it from Rust
-- [Limits](docs/limits.md): what it cannot do yet
-- [Contributing](CONTRIBUTING.md): how to build and test it
+- [Using it from Rust](docs/rust.md)
+- [Known limits](docs/limits.md)
+- [Contributing](CONTRIBUTING.md)
 
 ## License
 

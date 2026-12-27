@@ -1,10 +1,18 @@
 # Limits
 
-- Columns go from right to left. Mongolian columns, which go from left to right, are not possible.
-- Arabic and Hebrew words are never split, and Arabic letters are not stretched to fill a line.
-- Lines break at spaces. With `hyphenate`, they also break between syllables and after hyphens inside words.
-- Japanese and Chinese lines also break between letters, but not before marks such as 。 and 」 or after 「. A break can be in the middle of a word. Thai text without spaces stays on one line.
-- Line breaks in the text count as spaces.
-- If no font in the pack has a letter, the text is not drawn, and the error names the letter.
-- Color emoji are not drawn in color. Letters are drawn from their outlines.
-- `draw` refuses a text that goes over the edge of the canvas. It does not cut it off.
+## Languages
+
+- Columns always go from right to left, so Mongolian isn't supported.
+- Arabic and Hebrew words are never split, and Arabic letters aren't stretched to fill a line.
+- Thai text without spaces stays on one line.
+- Japanese and Chinese lines can break in the middle of a word. They won't break before marks like 。 and 」 or after 「.
+
+## Line breaks
+
+Lines break at spaces, and with `hyphenate` also between syllables and after hyphens. Newlines in the text are treated as spaces, so you can't force a line break.
+
+## Drawing
+
+- If none of the fonts have a character, that text isn't drawn and the error names the character.
+- There are no color emoji, because letters are drawn from their outlines.
+- `draw` returns an error for text that would go over the edge of the canvas. It won't crop it.
