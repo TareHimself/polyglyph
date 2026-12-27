@@ -2,7 +2,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
 DOCS = [
-    "README.md",
+    "docs/fitting.md",
     "crates/polyglyph-python/polyglyph.pyi",
     "crates/polyglyph/src/shape/breaks.rs",
 ]
