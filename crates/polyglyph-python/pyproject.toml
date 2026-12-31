@@ -5,12 +5,26 @@ build-backend = "maturin"
 [project]
 name = "polyglyph"
 description = "Fit and draw text inside any shape"
+readme = "../../README.md"
 license = "MIT OR Apache-2.0"
+license-files = ["LICENSE-*", "THIRD-PARTY-LICENSES.md", "HYPHENATION-LICENSES.txt"]
+keywords = ["text", "typesetting", "text-fitting", "manga", "comics", "speech-bubble"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: Multimedia :: Graphics",
+    "Topic :: Text Processing :: Fonts",
+    "Typing :: Typed",
+]
 requires-python = ">=3.12"
 dependencies = ["numpy>=2"]
 dynamic = ["version"]
 
 [project.urls]
+Documentation = "https://github.com/TareHimself/polyglyph/tree/main/docs"
+Issues = "https://github.com/TareHimself/polyglyph/issues"
 Repository = "https://github.com/TareHimself/polyglyph"
 
 [dependency-groups]
@@ -18,6 +32,7 @@ dev = ["mypy", "pytest"]
 
 [tool.maturin]
 module-name = "polyglyph"
+include = [{ path = "polyglyph.pyi", format = "sdist" }]
 
 [tool.uv]
 cache-keys = [

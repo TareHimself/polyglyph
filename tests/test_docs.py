@@ -11,6 +11,10 @@ from conftest import ROOT
 
 README = ROOT / "README.md"
 PAGES = [README, ROOT / "CONTRIBUTING.md", *sorted((ROOT / "docs").glob("*.md"))]
+FILE_ADDRESS = re.compile(
+    r"^https://(github\.com/TareHimself/polyglyph/blob"
+    r"|raw\.githubusercontent\.com/TareHimself/polyglyph)/main/"
+)
 PICTURES = ["docs/example.png", "docs/shape.png", "docs/columns.png", "docs/right-to-left.png"]
 FONTS = ROOT / "crates/polyglyph/tests/fonts"
 TOPICS = [
@@ -37,7 +41,8 @@ def links(page: Path) -> list[str]:
 
 
 def local_links(page: Path) -> list[str]:
-    return [link for link in links(page) if not link.startswith("https://")]
+    paths = [FILE_ADDRESS.sub("", link) for link in links(page)]
+    return [path for path in paths if not path.startswith("https://")]
 
 
 def headings(page: Path) -> list[str]:
@@ -68,7 +73,7 @@ def test_the_readme_example_draws_the_text(tmp_path: Path, monkeypatch: pytest.M
 
 def test_the_readme_is_short_and_shows_the_pictures() -> None:
     assert len(read(README).split()) <= 450
-    assert [link for link in links(README) if link.endswith(".png")] == PICTURES
+    assert [link for link in local_links(README) if link.endswith(".png")] == PICTURES
 
 
 def test_every_link_leads_to_a_file() -> None:

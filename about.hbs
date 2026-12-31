@@ -1,0 +1,15 @@
+# Third-party licenses
+
+The compiled Polyglyph package contains code from the Rust libraries below.
+{{#each licenses}}
+
+## {{{name}}}
+
+{{#each used_by}}
+- {{crate.name}} {{crate.version}}
+{{/each}}
+
+```text
+{{{text}}}
+```
+{{/each}}

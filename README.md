@@ -2,7 +2,7 @@
 
 A Python and Rust library that fits text inside any shape and draws it.
 
-![Text fitted inside speech bubbles, a slice of pizza and a black cat](docs/example.png)
+![Text fitted inside speech bubbles, a slice of pizza and a black cat](https://raw.githubusercontent.com/TareHimself/polyglyph/main/docs/example.png)
 
 Polyglyph picks the largest font size that fits your shape, wraps the lines and draws the text. The shape can be a polygon or a mask, and drawing the bubble itself is up to you.
 
@@ -10,11 +10,11 @@ It handles Arabic, Hebrew, and vertical Japanese and Chinese, and takes fallback
 
 ## Install
 
-You need Python 3.12 or newer and a [Rust toolchain](https://rustup.rs), since there are no prebuilt wheels yet.
+```
+pip install polyglyph
+```
 
-```
-pip install "polyglyph @ git+https://github.com/TareHimself/polyglyph#subdirectory=crates/polyglyph-python"
-```
+You need Python 3.12 or newer. Windows, macOS and most Linux systems get a ready-made package. Anywhere else, pip builds it from source, which needs [Rust](https://rustup.rs).
 
 ## Example
 
@@ -44,7 +44,7 @@ share = mask[..., None] / 255
 page = (page * (1 - share) + text * share).astype(np.uint8)
 ```
 
-![An irregular shape with its corners marked, and the same shape with the text inside](docs/shape.png)
+![An irregular shape with its corners marked, and the same shape with the text inside](https://raw.githubusercontent.com/TareHimself/polyglyph/main/docs/shape.png)
 
 This is `corners` before and after drawing, using a page that already had the bubble on it.
 
@@ -54,21 +54,21 @@ If you want to draw the glyphs yourself, `pg.fit` returns the font size and glyp
 
 Set `direction="columns"` for vertical Japanese and Chinese:
 
-![The same Japanese text in rows, in columns that start at the same height, and in separate columns](docs/columns.png)
+![The same Japanese text in rows, in columns that start at the same height, and in separate columns](https://raw.githubusercontent.com/TareHimself/polyglyph/main/docs/columns.png)
 
 And `direction="right_to_left"` for Arabic and Hebrew:
 
-![Arabic and Hebrew text in speech bubbles, with English names and numbers inside](docs/right-to-left.png)
+![Arabic and Hebrew text in speech bubbles, with English names and numbers inside](https://raw.githubusercontent.com/TareHimself/polyglyph/main/docs/right-to-left.png)
 
 ## Documentation
 
-- [Fitting](docs/fitting.md): sizes, alignment, outlines and hyphenation
-- [Languages and fonts](docs/languages.md): columns, right-to-left text and fallback fonts
-- [Drawing](docs/drawing.md): canvas, colors, threads and errors
-- [Using it from Rust](docs/rust.md)
-- [Known limits](docs/limits.md)
-- [Contributing](CONTRIBUTING.md)
+- [Fitting](https://github.com/TareHimself/polyglyph/blob/main/docs/fitting.md): sizes, alignment, outlines and hyphenation
+- [Languages and fonts](https://github.com/TareHimself/polyglyph/blob/main/docs/languages.md): columns, right-to-left text and fallback fonts
+- [Drawing](https://github.com/TareHimself/polyglyph/blob/main/docs/drawing.md): canvas, colors, threads and errors
+- [Using it from Rust](https://github.com/TareHimself/polyglyph/blob/main/docs/rust.md)
+- [Known limits](https://github.com/TareHimself/polyglyph/blob/main/docs/limits.md)
+- [Contributing](https://github.com/TareHimself/polyglyph/blob/main/CONTRIBUTING.md)
 
 ## License
 
-Use Polyglyph under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), whichever you prefer.
+Use Polyglyph under [MIT](https://github.com/TareHimself/polyglyph/blob/main/LICENSE-MIT) or [Apache-2.0](https://github.com/TareHimself/polyglyph/blob/main/LICENSE-APACHE), whichever you prefer.
